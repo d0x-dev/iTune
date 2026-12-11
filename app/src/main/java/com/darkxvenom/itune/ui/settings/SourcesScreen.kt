@@ -530,8 +530,8 @@ fun SourcesScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     haptics.play(Haptic.Tap)
-                                    val reset = SourceRegistry.sourcesForInit(emptyList(), forceJioSaavnOff = false)
-                                    SourceRegistry.reorderAll(reset.map { it.id })
+                                    SourceRegistry.restoreDefaults()
+                                    SettingsStore.setBoolean(context, SettingsStore.KEY_JIOSAAVN_PROVIDER, true)
                                     Toast.makeText(context, context.getString(R.string.toast_sources_restored_to_defaults), Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(vertical = 14.dp),

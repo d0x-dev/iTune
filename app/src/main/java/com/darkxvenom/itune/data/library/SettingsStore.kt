@@ -52,8 +52,8 @@ data class SettingsUiState(
     val spatialAudioMode: String = "Automatic",
     val dolbyAtmos: Boolean = true,
     val losslessAudio: Boolean = true,
-    /** Optional JioSaavn stream provider: tried before YouTube when on. */
-    val jioSaavnProvider: Boolean = false,
+    /** Optional JioSaavn stream provider: tried after Hi-Res and before YouTube by default. */
+    val jioSaavnProvider: Boolean = true,
     /** With the JioSaavn provider on: replace cached YouTube songs with JioSaavn quality. */
     val upgradeCachedSongs: Boolean = false,
     /** Side of the screen the in-app volume bar appears on: "Right" or "Left". */
@@ -1131,7 +1131,7 @@ object SettingsStore {
             spatialAudioMode = p.getString(KEY_SPATIAL_AUDIO, "Automatic") ?: "Automatic",
             dolbyAtmos = p.getBoolean(KEY_DOLBY_ATMOS, true),
             losslessAudio = p.getBoolean(KEY_LOSSLESS_AUDIO, true),
-            jioSaavnProvider = p.getBoolean(KEY_JIOSAAVN_PROVIDER, false),
+            jioSaavnProvider = p.getBoolean(KEY_JIOSAAVN_PROVIDER, true),
             upgradeCachedSongs = p.getBoolean(KEY_UPGRADE_CACHED, false),
             volumeBarSide = p.getString(KEY_VOLUME_BAR_SIDE, "Right") ?: "Right",
             audioQuality = p.getString(KEY_AUDIO_QUALITY, "Extreme") ?: "Extreme",

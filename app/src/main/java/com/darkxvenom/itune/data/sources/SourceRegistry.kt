@@ -57,18 +57,19 @@ object SourceRegistry {
         prefs = context.getSharedPreferences("itune_sources", Context.MODE_PRIVATE)
 
         val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
-        val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
-        val after = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
+        val defaultPriorityDone = prefs.getBoolean(KEY_DEFAULT_PRIORITY_V2, false)
+        val after = sourcesForInit(stored, forceDefaultPriority = !defaultPriorityDone)
 
-        // Publish state and the migration marker in one preferences edit. If a
-        // process dies after recording the marker but before recording the
-        // disabled source, the next launch would otherwise believe the forced
-        // opt-out had already happened and silently restore the old on state.
+        // Publish state and the migration marker in one preferences edit so a
+        // process death cannot leave old source order or states behind.
         publish(after, persist = false)
-        if (after != stored || !jioOptInMigrationDone) {
+        if (!defaultPriorityDone) {
+            SettingsStore.setBoolean(context, SettingsStore.KEY_JIOSAAVN_PROVIDER, true)
+        }
+        if (after != stored || !defaultPriorityDone) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
-                .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
+                .putBoolean(KEY_DEFAULT_PRIORITY_V2, true)
                 .apply()
         }
     }
@@ -76,19 +77,18 @@ object SourceRegistry {
     /**
      * Built-in seeding and one-time source migrations, kept pure for tests.
      *
-     * [forceJioSaavnOff] is true exactly once for every install that first runs
-     * this version, including upgrades whose stored config currently says on.
-     * Once the marker is written, a user who deliberately enables JioSaavn is
-     * left enabled on subsequent launches.
+     * Default priority order is Hi-Res Lossless (1st), JioSaavn (2nd), and
+     * YouTube Music (3rd), with built-in Tidal placed 4th and off by default.
+     * Once [KEY_DEFAULT_PRIORITY_V2] is recorded, manual user ordering and
+     * toggles are preserved across subsequent launches.
      */
     internal fun sourcesForInit(
         stored: List<SourceConfig>,
-        forceJioSaavnOff: Boolean,
+        forceDefaultPriority: Boolean,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so existing installs
-        // receive newly added core providers. Hi-Res is first, Tidal lossless
-        // is next, followed by JioSaavn and YouTube as lossy fallbacks.
-        val retained = stored
+        // receive newly added core providers in the current default priority.
+        val retained = stored.filterNot { it.kind == SourceKind.MODULE }
         val seeded = retained + BUILT_IN_KINDS
             .filter { kind -> retained.none { it.kind == kind } }
             .map { kind ->
@@ -97,30 +97,40 @@ object SourceRegistry {
                     id = if (kind == SourceKind.TIDAL) DEFAULT_TIDAL_SOURCE_ID else UUID.randomUUID().toString(),
                     label = if (kind == SourceKind.TIDAL) TIDAL_DISPLAY_NAME else "",
                     baseUrl = if (kind == SourceKind.TIDAL) TidalInstances.BUNDLED.first().url else "",
-                    // JioSaavn arrives off after the forced opt-out migration.
-                    enabled = kind != SourceKind.JIOSAAVN,
+                    enabled = kind != SourceKind.TIDAL,
                 )
             }
 
-        // The retired built-in module is removed, while a custom module entered
-        // by the user is preserved.
-        return prioritizeLosslessFirst(seeded
-            .filterNot { it.kind == SourceKind.MODULE }
-            .map { config ->
-                when {
-                    config.kind == SourceKind.JIOSAAVN && forceJioSaavnOff -> config.copy(enabled = false)
-                    else -> config
-                }
-            }
-            .let(::ensureYoutubeEnabled))
+        val updated = if (stored.isEmpty() || forceDefaultPriority) {
+            prioritizeDefaultOrder(
+                seeded.map { config ->
+                    when {
+                        config.kind == SourceKind.HIRES || config.kind == SourceKind.JIOSAAVN || config.kind == SourceKind.YOUTUBE ->
+                            config.copy(enabled = true)
+                        config.kind == SourceKind.TIDAL && config.id == DEFAULT_TIDAL_SOURCE_ID ->
+                            config.copy(enabled = false)
+                        else -> config
+                    }
+                },
+            )
+        } else {
+            seeded
+        }
+
+        return ensureYoutubeEnabled(updated)
     }
 
-    /** Keep direct FLAC and Tidal ahead of lossy defaults on every startup. */
-    private fun prioritizeLosslessFirst(configs: List<SourceConfig>): List<SourceConfig> {
-        val hiRes = configs.firstOrNull { it.kind == SourceKind.HIRES } ?: return configs
-        val tidal = configs.firstOrNull { it.kind == SourceKind.TIDAL }
-        val first = listOfNotNull(hiRes, tidal)
-        return first + configs.filterNot { config -> first.any { it.id == config.id } }
+    /** Default priority order: 1st Hi-Res Lossless, 2nd JioSaavn, 3rd YouTube Music, then addons/Tidal. */
+    private fun prioritizeDefaultOrder(configs: List<SourceConfig>): List<SourceConfig> {
+        val hiRes = configs.firstOrNull { it.kind == SourceKind.HIRES }
+        val jioSaavn = configs.firstOrNull { it.kind == SourceKind.JIOSAAVN }
+        val youtube = configs.firstOrNull { it.kind == SourceKind.YOUTUBE }
+        val defaultTidal = configs.firstOrNull { it.kind == SourceKind.TIDAL && it.id == DEFAULT_TIDAL_SOURCE_ID }
+            ?: configs.firstOrNull { it.kind == SourceKind.TIDAL }
+        val primary = listOfNotNull(hiRes, jioSaavn, youtube)
+        val primaryAndTidalIds = (primary + listOfNotNull(defaultTidal)).mapTo(HashSet()) { it.id }
+        val customExtras = configs.filterNot { it.id in primaryAndTidalIds }
+        return primary + customExtras + listOfNotNull(defaultTidal)
     }
 
     /** YouTube Music is the required last-resort catalogue provider. */
@@ -291,6 +301,10 @@ object SourceRegistry {
         val moved = orderedIds.mapNotNull(byId::get)
         val missed = current.filterNot { config -> moved.any { it.id == config.id } }
         publish(moved + missed)
+    }
+
+    fun restoreDefaults() {
+        publish(sourcesForInit(configs.value, forceDefaultPriority = true))
     }
 
     fun reorderAddons(orderedIds: List<String>) {
@@ -489,7 +503,7 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.HIRES, SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.HIRES, SourceKind.JIOSAAVN, SourceKind.YOUTUBE, SourceKind.TIDAL)
 
     private const val DEFAULT_TIDAL_SOURCE_ID = "builtin-tidal"
 
@@ -500,8 +514,8 @@ object SourceRegistry {
     const val HIRES_DISPLAY_NAME = "Hi-Res Lossless"
 
     private const val KEY_SOURCES = "sources"
-    /** One-shot migration: existing users must explicitly opt in again. */
-    private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
+    /** One-shot migration setting default priority to 1st Hi-Res, 2nd JioSaavn, 3rd YouTube. */
+    private const val KEY_DEFAULT_PRIORITY_V2 = "default_priority_hires_saavn_yt_v2"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }
