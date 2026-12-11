@@ -113,15 +113,20 @@ object TidalApi {
         val protocol: Protocol,
     )
 
-    enum class Protocol { TRACKS, HIFI }
+    enum class Protocol { RELAY, TRACKS, HIFI }
 
     /** Track ids carry their protocol so stream() never guesses. */
-    fun packId(protocol: Protocol, id: String): String =
-        if (protocol == Protocol.TRACKS) "t:$id" else id
+    fun packId(protocol: Protocol, id: String): String = when (protocol) {
+        Protocol.RELAY -> "r:${id.removePrefix("td:")}"
+        Protocol.TRACKS -> "t:$id"
+        Protocol.HIFI -> id
+    }
 
-    fun unpackId(packed: String): Pair<Protocol, String> =
-        if (packed.startsWith("t:")) Protocol.TRACKS to packed.removePrefix("t:")
-        else Protocol.HIFI to packed
+    fun unpackId(packed: String): Pair<Protocol, String> = when {
+        packed.startsWith("r:") -> Protocol.RELAY to packed.removePrefix("r:")
+        packed.startsWith("t:") -> Protocol.TRACKS to packed.removePrefix("t:")
+        else -> Protocol.HIFI to packed
+    }
 
     /**
      * Which endpoint minted a track id, and how long the row said it is.
@@ -167,6 +172,16 @@ object TidalApi {
         val url: String,
         val quality: String,
         val mimeType: String?,
+    )
+
+    data class RelayStream(
+        val url: String,
+        val codec: String,
+        val container: String,
+        val manifest: String,
+        val bitDepth: Int?,
+        val sampleRate: Int?,
+        val bitrate: Int?,
     )
 
     /** Refused: reachable, but not a hifi-api instance (or not v2). */
@@ -248,6 +263,87 @@ object TidalApi {
         )
     }
 
+    // ── Relay protocol (itune-tidal-relay Worker) ─────────────────────────
+
+    fun isRelayHealth(body: String): Boolean {
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+            ?: return false
+        val ok = (root["ok"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() == true
+        return ok && root.str("provider") == "tidal"
+    }
+
+    suspend fun probeRelay(base: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val code = getWithCode("$base/health", probeClient)
+            code.ok && isRelayHealth(code.body)
+        }.getOrDefault(false)
+    }
+
+    fun parseRelaySearch(body: String): List<TidalTrack>? {
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+            ?: return null
+        val items = (root["tracks"] as? JsonArray) ?: return null
+        return items.mapNotNull { it as? JsonObject }.mapNotNull { parseRelayTrack(it) }
+    }
+
+    private fun parseRelayTrack(o: JsonObject): TidalTrack? {
+        val rawId = o.str("id") ?: return null
+        val id = rawId.removePrefix("td:").takeIf { it.isNotBlank() } ?: return null
+        val title = o.str("title") ?: return null
+        val artist = o.str("artist") ?: "Unknown Artist"
+        val rawDuration = (o["duration"] as? JsonPrimitive)?.content?.toLongOrNull()
+        val durationSec = rawDuration?.let { if (it > 10_000) ((it + 500) / 1000).toInt() else it.toInt() }
+        val art = o.str("artworkURL") ?: o.str("artwork")
+        return TidalTrack(
+            id = id,
+            title = title,
+            artist = artist,
+            album = o.str("album"),
+            coverSlug = null,
+            artDirectUrl = art,
+            durationSec = durationSec,
+            explicit = (o["explicit"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull(),
+            audioQuality = o.str("audioQuality") ?: "LOSSLESS",
+            protocol = Protocol.RELAY,
+        )
+    }
+
+    suspend fun searchRelay(base: String, query: String, limit: Int = 25): List<TidalTrack>? =
+        withContext(Dispatchers.IO) {
+            val url = "$base/search?q=${encode(query)}"
+            val code = getWithCode(url, streamClient, TidalInstances.headersFor(base))
+            if (!code.ok) throw IOException("HTTP ${code.code}")
+            parseRelaySearch(code.body)?.take(limit)
+        }
+
+    suspend fun streamRelay(base: String, tidalId: String, allowAac: Boolean): RelayStream? =
+        withContext(Dispatchers.IO) {
+            val cleanId = tidalId.removePrefix("td:")
+            val suffix = if (allowAac) "&aac=1" else ""
+            val url = "$base/stream/td:${encode(cleanId)}?client=media3$suffix"
+            val code = getWithCode(url, streamClient, TidalInstances.headersFor(base))
+            if (code.code == 429 || code.code == 502 || code.code == 503 || code.code == 504) {
+                throw IOException("relay overloaded (HTTP ${code.code})")
+            }
+            if (!code.ok) return@withContext null
+            parseRelayStream(code.body)
+        }
+
+    fun parseRelayStream(body: String): RelayStream? {
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+            ?: return null
+        val streamUrl = root.str("url") ?: return null
+        return RelayStream(
+            url = streamUrl,
+            codec = root.str("codec") ?: "flac",
+            container = root.str("container") ?: "flac",
+            manifest = root.str("manifest") ?: "none",
+            bitDepth = (root["bitDepth"] as? JsonPrimitive)?.content?.toIntOrNull(),
+            sampleRate = (root["sampleRate"] as? JsonPrimitive)?.content?.toIntOrNull(),
+            bitrate = (root["bitrate"] as? JsonPrimitive)?.content?.toIntOrNull(),
+        )
+    }
+
     // ── Tracks protocol (tracks.monochrome.st family) ─────────────────────
     //
     // Search rows hand over direct artwork URLs, and `GET {base}/track/{id}`
@@ -320,6 +416,10 @@ object TidalApi {
      * cheap enough to run across the whole pool.
      */
     suspend fun isLive(base: String): Boolean = withContext(Dispatchers.IO) {
+        if (probeRelay(base)) {
+            noteProtocol(base, Protocol.RELAY)
+            return@withContext true
+        }
         val tracks = runCatching {
             val url = "$base/search/tracks?q=a&limit=1"
             parseTracksSearch(get(url, probeClient))
@@ -394,17 +494,26 @@ object TidalApi {
 
     private data class Body(val ok: Boolean, val code: Int, val body: String)
 
-    private fun get(url: String, client: okhttp3.OkHttpClient): String {
-        val body = getWithCode(url, client)
+    private fun get(
+        url: String,
+        client: okhttp3.OkHttpClient,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
+        val body = getWithCode(url, client, headers)
         if (!body.ok) throw IOException("HTTP ${body.code}")
         return body.body
     }
 
-    private fun getWithCode(url: String, client: okhttp3.OkHttpClient): Body {
-        val request = Request.Builder().url(url)
+    private fun getWithCode(
+        url: String,
+        client: okhttp3.OkHttpClient,
+        headers: Map<String, String> = emptyMap(),
+    ): Body {
+        val builder = Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("User-Agent", "iTune/v${BuildConfig.VERSION_NAME}")
-            .build()
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        val request = builder.build()
         client.newCall(request).execute().use { response ->
             val text = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
             TrackLog.d(TAG, "tidal ${response.code} ${redact(url)}")

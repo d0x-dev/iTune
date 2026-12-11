@@ -46,6 +46,9 @@ object TidalInstances {
     const val REMOTE_URL =
         "https://raw.githubusercontent.com/OreoMuncher45/iTune/main/tidal-instances.json"
 
+    const val DEFAULT_RELAY_URL = "https://itune-tidal-relay.darkxvenom44.workers.dev"
+    private const val DEFAULT_RELAY_ACCESS = "068cc7d5800ca427eeb0a71b5de99703d6fd9849e52a60d3"
+
     @Serializable
     data class Entry(val url: String, val label: String = "", val verified: Boolean = false)
 
@@ -53,13 +56,12 @@ object TidalInstances {
     private data class RemoteList(val instances: List<Entry> = emptyList())
 
     /**
-     * Bundled fallback. tracks.monochrome.st is live-verified (real search
-     * rows + `fLaC` stream bytes + artwork, checked 2026-10-07); the rest are
-     * candidates from Monochrome's instance list, unverified from any given
-     * network — the on-device probe decides, not this list.
+     * Bundled fallback. First entry is iTune's Cloudflare Tidal relay; legacy
+     * Monochrome / QQDL hosts remain as best-effort fallbacks.
      */
     val BUNDLED = listOf(
-        Entry("https://tracks.monochrome.st", "Monochrome Tracks", verified = true),
+        Entry(DEFAULT_RELAY_URL, "iTune Tidal Relay", verified = true),
+        Entry("https://tracks.monochrome.st", "Monochrome Tracks"),
         Entry("https://api.monochrome.tf", "Monochrome (official)"),
         Entry("https://wolf.qqdl.site", "Lucida / QQDL"),
         Entry("https://maus.qqdl.site", "Lucida / QQDL"),
@@ -68,6 +70,24 @@ object TidalInstances {
         Entry("https://hund.qqdl.site", "Lucida / QQDL"),
         Entry("https://tidal.kinoplus.online", "Kinoplus"),
     )
+
+    private val LEGACY_BUNDLED_URLS = setOf(
+        "https://tracks.monochrome.st",
+        "https://api.monochrome.tf",
+        "https://wolf.qqdl.site",
+        "https://maus.qqdl.site",
+        "https://vogel.qqdl.site",
+        "https://katze.qqdl.site",
+        "https://hund.qqdl.site",
+        "https://tidal.kinoplus.online",
+    )
+
+    fun headersFor(baseUrl: String): Map<String, String> =
+        if (TidalApi.normalize(baseUrl) == DEFAULT_RELAY_URL) {
+            mapOf("X-Access-Token" to DEFAULT_RELAY_ACCESS)
+        } else {
+            emptyMap()
+        }
 
     private const val FILE = "itune_tidal"
     private const val KEY_PUBLIC_JSON = "tidal_public_json"
@@ -145,11 +165,16 @@ object TidalInstances {
      */
     suspend fun endpoints(primaryRaw: String): List<String> {
         val primary = TidalApi.normalize(primaryRaw)
-        val pool = (listOfNotNull(primary) + public().mapNotNull { TidalApi.normalize(it.url) })
-            .distinct()
-        if (pool.size <= 1) return pool
-        return probeAll(pool).filter { it.second }.map { it.first }
-            .takeIf { it.isNotEmpty() } ?: pool
+        val hasCustomPrimary = primary != null && primary !in LEGACY_BUNDLED_URLS
+        val ordered = buildList {
+            if (hasCustomPrimary) add(primary!!)
+            add(DEFAULT_RELAY_URL)
+            if (primary != null && !hasCustomPrimary) add(primary)
+            public().mapNotNullTo(this) { TidalApi.normalize(it.url) }
+        }.distinct()
+        if (ordered.size <= 1) return ordered
+        return probeAll(ordered).filter { it.second }.map { it.first }
+            .takeIf { it.isNotEmpty() } ?: ordered
     }
 
     private suspend fun probeAll(urls: List<String>): List<Pair<String, Boolean>> =

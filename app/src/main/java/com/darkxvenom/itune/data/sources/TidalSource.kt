@@ -14,6 +14,7 @@ package com.darkxvenom.itune.data.sources
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.data.tidal.TidalApi
 import com.darkxvenom.itune.data.tidal.TidalInstances
+import com.darkxvenom.itune.playback.StreamContainer
 import java.util.Locale
 
 private const val TAG = "iTune"
@@ -53,7 +54,22 @@ class TidalSource(
     ): List<MusicTrack> {
         for (endpoint in TidalInstances.endpoints(config.baseUrl)) {
             val memo = TidalApi.knownProtocol(endpoint)
-            if (memo != TidalApi.Protocol.HIFI) {
+            if (memo == TidalApi.Protocol.RELAY || (memo == null && TidalApi.probeRelay(endpoint))) {
+                TidalApi.noteProtocol(endpoint, TidalApi.Protocol.RELAY)
+                val relay = try {
+                    TidalApi.searchRelay(endpoint, query, limit)
+                } catch (e: Exception) {
+                    TrackLog.d(TAG, "  ✗ tidal relay search failed: ${e.message}")
+                    null
+                }
+                if (relay != null) {
+                    if (relay.isEmpty()) continue
+                    TrackLog.d(TAG, "  ✓ tidal ${relay.size} rows (relay)")
+                    return relay.take(limit).map { it.toMusicTrack(endpoint) }
+                }
+                continue
+            }
+            if (memo != TidalApi.Protocol.HIFI && memo != TidalApi.Protocol.RELAY) {
                 val tracks = try {
                     TidalApi.searchTracks(endpoint, query, limit)
                 } catch (e: Exception) {
@@ -101,6 +117,41 @@ class TidalSource(
 
     override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
         val (protocol, id) = TidalApi.unpackId(trackId)
+        if (protocol == TidalApi.Protocol.RELAY) {
+            val origin = TidalApi.originOf(trackId)
+            val candidates = (listOfNotNull(origin?.base) + TidalInstances.endpoints(config.baseUrl)).distinct()
+            val allowAac = request !is StreamRequest.Lossless
+            for (endpoint in candidates) {
+                val answer = try {
+                    TidalApi.streamRelay(endpoint, id, allowAac = allowAac)
+                } catch (e: Exception) {
+                    TrackLog.d(TAG, "  ✗ tidal relay stream failed: ${e.message}")
+                    continue
+                } ?: continue
+                if (answer.manifest.equals("dash", ignoreCase = true) ||
+                    answer.container.equals("fmp4", ignoreCase = true)
+                ) {
+                    StreamContainer.declare(answer.url, "dash")
+                }
+                TrackLog.d(
+                    TAG,
+                    "  ✓ tidal relay ${answer.codec} ${answer.bitDepth ?: 16}bit/${answer.sampleRate ?: 44100}Hz ${answer.url.take(96)}",
+                )
+                return SourceStream(
+                    url = answer.url,
+                    format = StreamFormat(
+                        codec = answer.codec.ifBlank { "flac" },
+                        kbps = answer.bitrate,
+                        sampleRateHz = answer.sampleRate,
+                        bitDepth = answer.bitDepth,
+                    ),
+                    belowRequest = request is StreamRequest.Lossless && !answer.codec.equals("flac", ignoreCase = true),
+                    durationSec = origin?.durationSec,
+                    backend = "Tidal Relay",
+                )
+            }
+            return null
+        }
         if (protocol == TidalApi.Protocol.TRACKS) {
             val origin = TidalApi.originOf(trackId)
             val base = origin?.base
