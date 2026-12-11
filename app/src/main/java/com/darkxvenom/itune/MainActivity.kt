@@ -102,7 +102,11 @@ class MainActivity : ComponentActivity() {
         }
         AvatarManager.init(this)
         SettingsStore.ensureInit(this)
+        com.darkxvenom.itune.data.tidal.TidalInstances.init(this)
         com.darkxvenom.itune.data.sources.SourceRegistry.init(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            com.darkxvenom.itune.data.tidal.TidalInstances.refresh()
+        }
         com.darkxvenom.itune.playback.audio.LosslessOutput.init(this)
         SpotifyToken.init(this)
         SpotifyLibrary.auth = SpotifyLibrary.Auth {

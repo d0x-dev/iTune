@@ -86,21 +86,17 @@ object SourceRegistry {
         forceJioSaavnOff: Boolean,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so existing installs
-        // receive newly added core providers. Hi-Res is the first playback
-        // source, followed by JioSaavn and YouTube as fallbacks. Tidal remains
-        // available in Browse Extensions because it requires a configured server.
-        val defaultTidalUrl = TidalInstances.BUNDLED.first().url.trimEnd('/')
-        val retained = stored.filterNot { config ->
-            val isBundledTidal = config.kind == SourceKind.TIDAL &&
-                config.baseUrl.trim().trimEnd('/').equals(defaultTidalUrl, ignoreCase = true)
-            isBundledTidal
-        }
+        // receive newly added core providers. Hi-Res is first, Tidal lossless
+        // is next, followed by JioSaavn and YouTube as lossy fallbacks.
+        val retained = stored
         val seeded = retained + BUILT_IN_KINDS
             .filter { kind -> retained.none { it.kind == kind } }
             .map { kind ->
                 SourceConfig(
                     kind = kind,
-                    baseUrl = "",
+                    id = if (kind == SourceKind.TIDAL) DEFAULT_TIDAL_SOURCE_ID else UUID.randomUUID().toString(),
+                    label = if (kind == SourceKind.TIDAL) TIDAL_DISPLAY_NAME else "",
+                    baseUrl = if (kind == SourceKind.TIDAL) TidalInstances.BUNDLED.first().url else "",
                     // JioSaavn arrives off after the forced opt-out migration.
                     enabled = kind != SourceKind.JIOSAAVN,
                 )
@@ -108,7 +104,7 @@ object SourceRegistry {
 
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
-        return prioritizeHiResFirst(seeded
+        return prioritizeLosslessFirst(seeded
             .filterNot { it.kind == SourceKind.MODULE }
             .map { config ->
                 when {
@@ -119,10 +115,12 @@ object SourceRegistry {
             .let(::ensureYoutubeEnabled))
     }
 
-    /** Keep the verified direct-FLAC catalogue ahead of lossy defaults on every startup. */
-    private fun prioritizeHiResFirst(configs: List<SourceConfig>): List<SourceConfig> {
+    /** Keep direct FLAC and Tidal ahead of lossy defaults on every startup. */
+    private fun prioritizeLosslessFirst(configs: List<SourceConfig>): List<SourceConfig> {
         val hiRes = configs.firstOrNull { it.kind == SourceKind.HIRES } ?: return configs
-        return listOf(hiRes) + configs.filterNot { it.id == hiRes.id }
+        val tidal = configs.firstOrNull { it.kind == SourceKind.TIDAL }
+        val first = listOfNotNull(hiRes, tidal)
+        return first + configs.filterNot { config -> first.any { it.id == config.id } }
     }
 
     /** YouTube Music is the required last-resort catalogue provider. */
@@ -257,7 +255,9 @@ object SourceRegistry {
 
     fun remove(configId: String) {
         val target = config(configId) ?: return
-        if (target.kind in BUILT_IN_KINDS) return
+        if (target.kind in BUILT_IN_KINDS &&
+            (target.kind != SourceKind.TIDAL || target.id == DEFAULT_TIDAL_SOURCE_ID)
+        ) return
         publish(configs.value.filterNot { it.id == configId })
     }
 
@@ -489,7 +489,9 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.HIRES, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.HIRES, SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+
+    private const val DEFAULT_TIDAL_SOURCE_ID = "builtin-tidal"
 
     /** The branded name of the sealed lossless source. */
     const val TIDAL_DISPLAY_NAME = "Tidal Hi-Fi"

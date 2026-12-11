@@ -14,17 +14,22 @@ import org.junit.Test
 
 class SourceRegistryDefaultsTest {
     @Test
-    fun freshInstallSeedsHiResBeforeLossyFallbacks() {
+    fun freshInstallSeedsHiResAndTidalBeforeLossyFallbacks() {
         val sources = SourceRegistry.sourcesForInit(emptyList(), forceJioSaavnOff = false)
 
-        assertEquals(listOf(SourceKind.HIRES, SourceKind.JIOSAAVN, SourceKind.YOUTUBE), sources.map { it.kind })
+        assertEquals(
+            listOf(SourceKind.HIRES, SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE),
+            sources.map { it.kind },
+        )
         assertTrue(sources.first().enabled)
-        assertFalse(sources[1].enabled)
+        assertTrue(sources[1].enabled)
+        assertFalse(sources[2].enabled)
         assertTrue(sources.last().enabled)
+        assertEquals(TidalInstances.BUNDLED.first().url, sources[1].baseUrl)
     }
 
     @Test
-    fun upgradeRemovesBundledTidalAndKeepsHiResFirst() {
+    fun upgradeKeepsHiResAndTidalAheadOfLossyFallbacks() {
         val addon = SourceConfig(kind = SourceKind.ADDON, baseUrl = "https://example.com")
         val customTidal = SourceConfig(kind = SourceKind.TIDAL, baseUrl = "https://custom-tidal.example")
         val stored = listOf(
@@ -39,18 +44,19 @@ class SourceRegistryDefaultsTest {
         val sources = SourceRegistry.sourcesForInit(stored, forceJioSaavnOff = true)
 
         assertEquals(
-            listOf(SourceKind.HIRES, SourceKind.JIOSAAVN, SourceKind.YOUTUBE, SourceKind.ADDON, SourceKind.TIDAL),
+            listOf(SourceKind.HIRES, SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE, SourceKind.ADDON, SourceKind.TIDAL),
             sources.map { it.kind },
         )
         assertTrue(sources.first().enabled)
-        assertFalse(sources[1].enabled)
-        assertTrue(sources[2].enabled)
-        assertEquals(addon.id, sources[3].id)
+        assertTrue(sources[1].enabled)
+        assertFalse(sources[2].enabled)
+        assertTrue(sources[3].enabled)
+        assertEquals(addon.id, sources[4].id)
         assertEquals(customTidal.id, sources.last().id)
     }
 
     @Test
-    fun savedDisabledYouTubeProviderIsRestoredWithoutChangingPriority() {
+    fun savedDisabledYouTubeProviderIsRestoredBehindLosslessSources() {
         val addon = SourceConfig(kind = SourceKind.ADDON, baseUrl = "https://example.com", enabled = false)
         val jioSaavn = SourceConfig(kind = SourceKind.JIOSAAVN, enabled = false)
         val youtube = SourceConfig(kind = SourceKind.YOUTUBE, enabled = false)
@@ -60,10 +66,13 @@ class SourceRegistryDefaultsTest {
             forceJioSaavnOff = false,
         )
 
-        assertEquals(listOf(addon.id, jioSaavn.id, youtube.id), sources.map { it.id })
-        assertFalse(sources[0].enabled)
-        assertFalse(sources[1].enabled)
-        assertTrue(sources[2].enabled)
+        assertEquals(
+            listOf(SourceKind.HIRES, SourceKind.TIDAL, SourceKind.ADDON, SourceKind.JIOSAAVN, SourceKind.YOUTUBE),
+            sources.map { it.kind },
+        )
+        assertFalse(sources[2].enabled)
+        assertFalse(sources[3].enabled)
+        assertTrue(sources[4].enabled)
     }
 
     @Test
