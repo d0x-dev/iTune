@@ -13,8 +13,8 @@ package com.darkxvenom.itune.data.sources
 
 /**
  * The kinds of sources iTune knows how to talk to.
- * [rank] separates user-installed providers from the two default providers. The installed config list stores
- * playback priority, with JioSaavn followed by YouTube on a fresh install.
+ * [rank] separates user-installed providers from built-in providers. The installed config list stores
+ * playback priority, with Hi-Res FLAC first and JioSaavn / YouTube as lossy fallbacks on a fresh install.
  */
 enum class SourceKind(
     val label: String,

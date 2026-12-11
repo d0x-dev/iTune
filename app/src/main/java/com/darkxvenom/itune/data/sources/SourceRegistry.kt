@@ -86,14 +86,14 @@ object SourceRegistry {
         forceJioSaavnOff: Boolean,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so existing installs
-        // receive newly added core providers. Only JioSaavn and YouTube are
-        // installed by default. Tidal and Hi-Res remain available in Browse Extensions.
+        // receive newly added core providers. Hi-Res is the first playback
+        // source, followed by JioSaavn and YouTube as fallbacks. Tidal remains
+        // available in Browse Extensions because it requires a configured server.
         val defaultTidalUrl = TidalInstances.BUNDLED.first().url.trimEnd('/')
         val retained = stored.filterNot { config ->
             val isBundledTidal = config.kind == SourceKind.TIDAL &&
                 config.baseUrl.trim().trimEnd('/').equals(defaultTidalUrl, ignoreCase = true)
-            config.kind == SourceKind.HIRES ||
-                isBundledTidal
+            isBundledTidal
         }
         val seeded = retained + BUILT_IN_KINDS
             .filter { kind -> retained.none { it.kind == kind } }
@@ -108,7 +108,7 @@ object SourceRegistry {
 
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
-        return seeded
+        return prioritizeHiResFirst(seeded
             .filterNot { it.kind == SourceKind.MODULE }
             .map { config ->
                 when {
@@ -116,7 +116,13 @@ object SourceRegistry {
                     else -> config
                 }
             }
-            .let(::ensureYoutubeEnabled)
+            .let(::ensureYoutubeEnabled))
+    }
+
+    /** Keep the verified direct-FLAC catalogue ahead of lossy defaults on every startup. */
+    private fun prioritizeHiResFirst(configs: List<SourceConfig>): List<SourceConfig> {
+        val hiRes = configs.firstOrNull { it.kind == SourceKind.HIRES } ?: return configs
+        return listOf(hiRes) + configs.filterNot { it.id == hiRes.id }
     }
 
     /** YouTube Music is the required last-resort catalogue provider. */
@@ -483,7 +489,7 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.HIRES, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
 
     /** The branded name of the sealed lossless source. */
     const val TIDAL_DISPLAY_NAME = "Tidal Hi-Fi"
