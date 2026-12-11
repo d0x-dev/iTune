@@ -284,8 +284,21 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
                 }
             }
             val correctedMs = mediaMs + clockCorrectionMs
-            val beatAtStart = if (active.transport != null && active.transportLengthMs > 0f) {
-                (transportElapsedFrames.toDouble() / (sampleRate * active.musicalBeatMs * 0.001)).toFloat()
+            val transportMode = active.transport != null && active.transportLengthMs > 0f
+            // A transport effect is locked to MEDIA time: the outgoing deck's effect only starts once
+            // the sample at its anchor reaches the processor, so it lines up with the next song
+            // starting on the other deck no matter how much audio is already buffered ahead.
+            val transportLive = !transportMode ||
+                active.role == CrossmixRole.Incoming ||
+                correctedMs >= active.anchorMs - TRANSPORT_START_SLACK_MS
+            val beatAtStart = if (transportMode) {
+                if (transportLive) {
+                    // Transport scripts express endBeat in SECONDS (see TransportTransitions and
+                    // TransitionEngine.scriptFor); musicalBeatMs only feeds beat-synced DSP.
+                    (transportElapsedFrames.toDouble() / sampleRate).toFloat()
+                } else {
+                    -1f
+                }
             } else {
                 ((correctedMs - active.anchorMs) / active.mediaPerBeatMs).toFloat()
             }
@@ -331,7 +344,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
             out.limit(size)
             inputBuffer.position(inputBuffer.limit())
             mediaFrame += frames
-            if (active.transport != null) {
+            if (active.transport != null && transportLive) {
                 transportElapsedFrames += frames
             }
 
@@ -508,9 +521,16 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         channels = pendingChannels
         encoding = pendingEncoding
         synchronized(dspLock) {
-            if (nativeHandle != 0L && sampleRate > 0) {
-                TransitionNativeBridge.nativeEnsureRate(nativeHandle, sampleRate)
-                TransitionNativeBridge.nativeReset(nativeHandle, false)
+            if (sampleRate > 0 && TransitionNativeBridge.loaded) {
+                if (nativeHandle == 0L) {
+                    // Allocate the multi-megabyte DSP state while the sink is being configured, not
+                    // inside the first audio block of a live song (that stalls the audio thread and
+                    // is audible as a hiccup when a transition or play/pause fade arms).
+                    nativeHandle = TransitionNativeBridge.nativeCreate(sampleRate)
+                } else {
+                    TransitionNativeBridge.nativeEnsureRate(nativeHandle, sampleRate)
+                    TransitionNativeBridge.nativeReset(nativeHandle, false)
+                }
             }
         }
         outputBuffer = EmptyBuffer
@@ -561,6 +581,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
     }
 
     private companion object {
+        private const val TRANSPORT_START_SLACK_MS = 5.0
         private val EmptyBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
     }
 }

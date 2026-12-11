@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -176,14 +177,6 @@ import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.auth.GoogleLoginScreen
 import com.darkxvenom.itune.ui.auth.verifyAndPersistCapturedSession
 import com.darkxvenom.itune.ui.components.AppleMemojiAvatar
-import com.darkxvenom.itune.ui.timetravel.CARD_RATIO
-import com.darkxvenom.itune.ui.timetravel.CardShape
-import com.darkxvenom.itune.ui.timetravel.EmbossShadow
-import com.darkxvenom.itune.ui.timetravel.Embossed
-import com.darkxvenom.itune.ui.timetravel.MeshGradientBackground
-import com.darkxvenom.itune.ui.timetravel.PolishedInk
-import com.darkxvenom.itune.ui.timetravel.rememberArtworkColors
-import com.darkxvenom.itune.ui.wrap.rememberWrapSensorReading
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
@@ -290,39 +283,15 @@ fun SettingsProfileAccountScreen(
             val fontFamily = LocalAppFontFamily.current
             val sheetShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
             val cornerShapes = remember { Array(61) { step -> RoundedCornerShape((step * 0.5f).dp) } }
-            val heroCardArtwork = remember(likedSongs, savedPlaylists, ytAccount.avatarUrl) {
-                likedSongs.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl
-                    ?: savedPlaylists.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
-                    ?: ytAccount.avatarUrl
-            }
-            val flipAnim = remember { Animatable(0f) }
-            var flipTarget by remember { mutableIntStateOf(0) }
-            var cardPressed by remember { mutableStateOf(false) }
-            var cardBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
-            var avatarBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
-            var headerBoxRootPos by remember { mutableStateOf(Offset.Zero) }
 
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
                 val headerMeasurables = subcompose("account_hero_measure") {
                     AccountLabHeroHeader(
                         displayName = activeDisplayName,
-                        avatarId = resolvedAvatarId,
                         ytAccount = ytAccount,
-                        likedCount = likedSongs.size,
-                        playlistsCount = savedPlaylists.size,
-                        cachedCount = cachedCount,
-                        eqActive = audioEngineState.eqEnabled,
-                        spotifyConnected = settingsState.spotifySpdcToken.isNotBlank(),
-                        cardArtworkUrl = heroCardArtwork,
-                        flipDegrees = flipAnim.value,
-                        isPressed = cardPressed,
                         statusTop = statusBarTop,
                         inset = inset,
-                        onOpenAvatar = {
-                            haptics.play(Haptic.Tap)
-                            onOpenAvatarPopup()
-                        },
                     )
                 }
                 val headerHeight = headerMeasurables.maxOfOrNull { it.measure(loose).height } ?: 0
@@ -352,24 +321,9 @@ fun SettingsProfileAccountScreen(
                     ) {
                         AccountLabHeroHeader(
                             displayName = activeDisplayName,
-                            avatarId = resolvedAvatarId,
                             ytAccount = ytAccount,
-                            likedCount = likedSongs.size,
-                            playlistsCount = savedPlaylists.size,
-                            cachedCount = cachedCount,
-                            eqActive = audioEngineState.eqEnabled,
-                            spotifyConnected = settingsState.spotifySpdcToken.isNotBlank(),
-                            cardArtworkUrl = heroCardArtwork,
-                            flipDegrees = flipAnim.value,
-                            isPressed = cardPressed,
                             statusTop = statusBarTop,
                             inset = inset,
-                            onOpenAvatar = {
-                                haptics.play(Haptic.Tap)
-                                onOpenAvatarPopup()
-                            },
-                            onCardBounds = { cardBoundsInRoot = it },
-                            onAvatarBounds = { avatarBoundsInRoot = it },
                         )
                     }
                 }.map { it.measure(constraints) }
@@ -379,92 +333,10 @@ fun SettingsProfileAccountScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .imePadding()
                                 .verticalScroll(scrollState),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(headerDp)
-                                    .onGloballyPositioned { headerBoxRootPos = it.positionInRoot() }
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onPress = { offset ->
-                                                val tapRoot = headerBoxRootPos + offset
-                                                if (cardBoundsInRoot?.contains(tapRoot) == true) {
-                                                    cardPressed = true
-                                                    tryAwaitRelease()
-                                                    cardPressed = false
-                                                }
-                                            },
-                                            onTap = { offset ->
-                                                val tapRoot = headerBoxRootPos + offset
-                                                val normY = ((flipAnim.value % 360f) + 360f) % 360f
-                                                val showingBack = normY in 90f..270f
-                                                if (!showingBack && avatarBoundsInRoot?.contains(tapRoot) == true) {
-                                                    haptics.play(Haptic.Tap)
-                                                    onOpenAvatarPopup()
-                                                } else if (cardBoundsInRoot?.contains(tapRoot) == true) {
-                                                    haptics.play(Haptic.Tap)
-                                                    flipTarget += 180
-                                                    integrationScope.launch {
-                                                        flipAnim.animateTo(
-                                                            targetValue = flipTarget.toFloat(),
-                                                            animationSpec = spring(
-                                                                dampingRatio = 0.78f,
-                                                                stiffness = 210f,
-                                                            ),
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .pointerInput(Unit) {
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { startOffset ->
-                                                val dragRoot = headerBoxRootPos + startOffset
-                                                if (cardBoundsInRoot?.contains(dragRoot) == true) {
-                                                    cardPressed = true
-                                                }
-                                            },
-                                            onHorizontalDrag = { change, dragAmount ->
-                                                change.consume()
-                                                val deltaDeg = (dragAmount / size.width.coerceAtLeast(1)) * 210f
-                                                integrationScope.launch {
-                                                    flipAnim.snapTo(flipAnim.value + deltaDeg)
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                cardPressed = false
-                                                val snapped = ((flipAnim.value / 180f).roundToInt() * 180)
-                                                flipTarget = snapped
-                                                integrationScope.launch {
-                                                    flipAnim.animateTo(
-                                                        targetValue = snapped.toFloat(),
-                                                        animationSpec = spring(
-                                                            dampingRatio = 0.78f,
-                                                            stiffness = 210f,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                cardPressed = false
-                                                val snapped = ((flipAnim.value / 180f).roundToInt() * 180)
-                                                flipTarget = snapped
-                                                integrationScope.launch {
-                                                    flipAnim.animateTo(
-                                                        targetValue = snapped.toFloat(),
-                                                        animationSpec = spring(
-                                                            dampingRatio = 0.78f,
-                                                            stiffness = 210f,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    },
-                            )
+                            Spacer(Modifier.height(headerDp))
 
                             Column(
                                 modifier = Modifier
@@ -481,6 +353,21 @@ fun SettingsProfileAccountScreen(
                                         .padding(horizontal = 20.dp)
                                         .padding(top = 24.dp, bottom = bottomClearance),
                                 ) {
+                                    // 0. Interactive Apple-Style Compass-Reactive Profile Card (Tap or swipe to flip)
+                                    AppleAccountPassCard(
+                                        displayName = activeDisplayName,
+                                        avatarId = resolvedAvatarId,
+                                        ytAccount = ytAccount,
+                                        likedCount = likedSongs.size,
+                                        playlistsCount = savedPlaylists.size,
+                                        cachedCount = cachedCount,
+                                        eqActive = audioEngineState.eqEnabled,
+                                        spotifyConnected = settingsState.spotifySpdcToken.isNotBlank(),
+                                        onOpenAvatar = {
+                                            haptics.play(Haptic.Tap)
+                                            onOpenAvatarPopup()
+                                        },
+                                    )
                                     // 1. Profile Identity (Name + Avatar Picker)
                                     Column(Modifier.fillMaxWidth()) {
                                         LabSheetTitle(stringResource(R.string.ui_profile))
@@ -1020,6 +907,11 @@ fun SettingsProfileAccountScreen(
                             }
                         }
 
+                        // Only flips when the threshold is crossed, so scrolling never recomposes the sheet.
+                        val settingsLinkEnabled by remember(headerHeight) {
+                            derivedStateOf { scrollState.value < (headerHeight * 0.35f).toInt() }
+                        }
+
                         // Floating AudioLab top scrim + Back button + scrolled collapsed title
                         Box(
                             modifier = Modifier
@@ -1054,7 +946,7 @@ fun SettingsProfileAccountScreen(
                                         val p = (scrollState.value / headerHeight.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
                                         alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
                                     }
-                                    .clickable(enabled = scrollState.value < (headerHeight * 0.35f).toInt()) {
+                                    .clickable(enabled = settingsLinkEnabled) {
                                         haptics.play(Haptic.Tap)
                                         onBack()
                                     },
@@ -1765,26 +1657,14 @@ private fun CardTypewriterLine(
 @Composable
 private fun AccountLabHeroHeader(
     displayName: String,
-    avatarId: Int,
     ytAccount: YouTubeAccountUiState,
-    likedCount: Int,
-    playlistsCount: Int,
-    cachedCount: Int,
-    eqActive: Boolean,
-    spotifyConnected: Boolean,
-    cardArtworkUrl: String?,
-    flipDegrees: Float,
-    isPressed: Boolean,
     statusTop: Dp,
     inset: Dp,
-    onOpenAvatar: () -> Unit,
-    onCardBounds: ((Rect) -> Unit)? = null,
-    onAvatarBounds: ((Rect) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = inset, end = inset, top = statusTop + 56.dp, bottom = 22.dp),
+            .padding(start = inset, end = inset, top = statusTop + 56.dp, bottom = 24.dp),
     ) {
         Text(
             text = "Welcome back,",
@@ -1813,467 +1693,6 @@ private fun AccountLabHeroHeader(
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(16.dp))
-        ITuneAccountPassCard(
-            displayName = displayName,
-            avatarId = avatarId,
-            ytAccount = ytAccount,
-            likedCount = likedCount,
-            playlistsCount = playlistsCount,
-            cachedCount = cachedCount,
-            eqActive = eqActive,
-            spotifyConnected = spotifyConnected,
-            cardArtworkUrl = cardArtworkUrl,
-            flipDegrees = flipDegrees,
-            isPressed = isPressed,
-            onOpenAvatar = onOpenAvatar,
-            onCardBounds = onCardBounds,
-            onAvatarBounds = onAvatarBounds,
-        )
-    }
-}
-
-private fun compassCardinal(deg: Int): String = when (((deg % 360) + 360) % 360) {
-    in 23..67 -> "NE"
-    in 68..112 -> "E"
-    in 113..157 -> "SE"
-    in 158..202 -> "S"
-    in 203..247 -> "SW"
-    in 248..292 -> "W"
-    in 293..337 -> "NW"
-    else -> "N"
-}
-
-@Composable
-private fun ITuneAccountPassCard(
-    displayName: String,
-    avatarId: Int,
-    ytAccount: YouTubeAccountUiState,
-    likedCount: Int,
-    playlistsCount: Int,
-    cachedCount: Int,
-    eqActive: Boolean,
-    spotifyConnected: Boolean,
-    cardArtworkUrl: String?,
-    flipDegrees: Float,
-    isPressed: Boolean,
-    onOpenAvatar: () -> Unit,
-    onCardBounds: ((Rect) -> Unit)? = null,
-    onAvatarBounds: ((Rect) -> Unit)? = null,
-) {
-    val density = LocalDensity.current
-    val sensor = rememberWrapSensorReading()
-    val palette = rememberArtworkColors(cardArtworkUrl)
-
-    val smoothTiltX by animateFloatAsState(
-        targetValue = (sensor.tiltY * 7.5f).coerceIn(-9f, 9f),
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 160f),
-        label = "compassTiltX",
-    )
-    val smoothTiltY by animateFloatAsState(
-        targetValue = (sensor.tiltX * 9.5f).coerceIn(-11f, 11f),
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 160f),
-        label = "compassTiltY",
-    )
-    val smoothCompassX by animateFloatAsState(
-        targetValue = sensor.compassX,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 140f),
-        label = "compassVectorX",
-    )
-    val smoothCompassY by animateFloatAsState(
-        targetValue = sensor.compassY,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 140f),
-        label = "compassVectorY",
-    )
-    val compassDegrees = remember(sensor.azimuthRad) {
-        val rawDeg = Math.toDegrees(sensor.azimuthRad.toDouble()).roundToInt()
-        ((rawDeg % 360) + 360) % 360
-    }
-    val compassLabel = remember(compassDegrees) {
-        "${compassCardinal(compassDegrees)} $compassDegrees°"
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.976f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-        label = "accountCardPressScale",
-    )
-
-    val totalY = flipDegrees + smoothTiltY
-    val normalizedY = ((totalY % 360f) + 360f) % 360f
-    val showingBack = normalizedY in 90f..270f
-
-    val shimmerFracX = (0.5f + smoothCompassX * 0.42f + sensor.tiltX * 0.18f).coerceIn(0.05f, 0.95f)
-    val shimmerFracY = (0.5f + smoothCompassY * 0.36f + sensor.tiltY * 0.18f).coerceIn(0.05f, 0.95f)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(CARD_RATIO)
-            .onGloballyPositioned { coords -> onCardBounds?.invoke(coords.boundsInRoot()) }
-            .graphicsLayer {
-                cameraDistance = 18f * density.density
-                rotationX = if (showingBack) -smoothTiltX * 0.6f else smoothTiltX
-                rotationY = totalY
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(16.dp, CardShape, clip = false)
-            .clip(CardShape),
-    ) {
-        // Replay / Time Travel luminous mesh gradient sampled from user's artwork
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = cardArtworkUrl ?: displayName,
-            blurRadius = 34.dp,
-            animated = false,
-        )
-
-        // Replay card dark depth scrim + subtle compass-reactive sheen sweep
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.18f),
-                        0.55f to Color.Black.copy(alpha = 0.30f),
-                        1.0f to Color.Black.copy(alpha = 0.55f),
-                    ),
-                )
-                .drawWithContent {
-                    drawContent()
-                    val bandW = size.width * 0.44f
-                    val startX = shimmerFracX * (size.width + bandW) - bandW
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.085f),
-                                Color.Transparent,
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + bandW, size.height),
-                        ),
-                    )
-                }
-                .border(
-                    width = 0.7.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.18f),
-                        ),
-                        start = Offset(shimmerFracX * 600f, 0f),
-                        end = Offset((1f - shimmerFracX) * 600f, 400f),
-                    ),
-                    shape = CardShape,
-                ),
-        )
-
-        if (!showingBack) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-            ) {
-                // Header: Replay style wide-tracked label + Synced status + iTune waves mark
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "YOUR iTUNE EXPERIENCE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.W700,
-                            letterSpacing = 1.4.sp,
-                            lineHeight = 13.sp,
-                            color = Color.White.copy(alpha = 0.72f),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (ytAccount.isSignedIn) {
-                                            Color(0xFF30D158).copy(alpha = 0.22f)
-                                        } else {
-                                            Color.White.copy(alpha = 0.14f)
-                                        },
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 2.5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.75f),
-                                        ),
-                                )
-                                Text(
-                                    text = if (ytAccount.isSignedIn) "SYNCED" else "LOCAL ID",
-                                    color = if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.85f),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
-                                )
-                            }
-                            Text(
-                                text = compassLabel,
-                                color = Color.White.copy(alpha = 0.68f),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_itune_waves),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // Center hero: Avatar + Replay polished embossed name & status
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .onGloballyPositioned { coords -> onAvatarBounds?.invoke(coords.boundsInRoot()) }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onOpenAvatar,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.28f))
-                                .border(1.2.dp, Color.White.copy(alpha = 0.34f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppleMemojiAvatar(
-                                size = 50.dp,
-                                avatarId = avatarId,
-                                onClick = onOpenAvatar,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(19.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1C1C22))
-                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PhotoCamera,
-                                contentDescription = "Change avatar",
-                                tint = Color.White,
-                                modifier = Modifier.size(10.dp),
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = 24.sp,
-                                lineHeight = 27.sp,
-                                fontWeight = FontWeight.W800,
-                                brush = PolishedInk,
-                                shadow = EmbossShadow,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (ytAccount.isSignedIn) "YOUTUBE MUSIC CONNECTED" else "iTUNE ACCOUNT PASS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.W700,
-                            letterSpacing = 1.6.sp,
-                            color = Color.White.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.weight(0.85f))
-
-                // Footer: Embossed handle/holder + stats + flip hint (Replay credit card footer style)
-                val handleText = when {
-                    ytAccount.isSignedIn && ytAccount.accountHandle.isNotBlank() -> ytAccount.accountHandle
-                    ytAccount.isSignedIn && ytAccount.accountEmail.isNotBlank() -> ytAccount.accountEmail
-                    else -> displayName
-                }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Embossed(
-                            text = handleText.ifBlank { "iTune Listener" }.uppercase(Locale.getDefault()),
-                            size = 11.5.sp,
-                        )
-                        Text(
-                            text = "$likedCount liked · $playlistsCount playlists · $cachedCount cached",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "TAP OR SWIPE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
-                            letterSpacing = 0.8.sp,
-                            color = Color.White.copy(alpha = 0.58f),
-                            textAlign = TextAlign.End,
-                        )
-                        Embossed(text = "FLIP PASS", size = 11.sp)
-                    }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { rotationY = 180f }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "iTUNE MUSIC PASS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontWeight = FontWeight.W700,
-                        letterSpacing = 1.4.sp,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (spotifyConnected) {
-                            Text(
-                                text = "SPOTIFY",
-                                color = Color(0xFF1DB954),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(
-                            text = if (eqActive) "AUDIO LAB ON" else "AUDIO LAB READY",
-                            color = if (eqActive) Color(0xFF30D158) else Color.White.copy(alpha = 0.65f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AccountPassStatTile(label = "Liked", value = likedCount.toString(), modifier = Modifier.weight(1f))
-                    AccountPassStatTile(label = "Lists", value = playlistsCount.toString(), modifier = Modifier.weight(1f))
-                    AccountPassStatTile(label = "Cached", value = cachedCount.toString(), modifier = Modifier.weight(1f))
-                    AccountPassStatTile(label = "EQ", value = if (eqActive) "On" else "Off", modifier = Modifier.weight(1f))
-                }
-
-                val barcodeSeed = remember(displayName, likedCount, playlistsCount) {
-                    abs((displayName.hashCode() * 31) + likedCount * 17 + playlistsCount)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(22.dp),
-                    ) {
-                        val barCount = 38
-                        val step = size.width / barCount
-                        for (i in 0 until barCount) {
-                            val weight = (((barcodeSeed shr (i % 16)) xor (i * 13)) and 3)
-                            val w = step * (0.28f + weight * 0.16f)
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = if (i % 4 == 0) 0.78f else 0.45f),
-                                topLeft = Offset(i * step, 0f),
-                                size = Size(w.coerceAtMost(step * 0.78f), size.height),
-                                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Embossed(
-                            text = displayName.ifBlank { "iTune Listener" }.uppercase(Locale.getDefault()),
-                            size = 10.5.sp,
-                        )
-                        Text(
-                            text = "Tap or swipe ↻",
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountPassStatTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-            .padding(vertical = 8.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            color = Color.White.copy(alpha = 0.5f),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
         )
     }
 }

@@ -94,6 +94,25 @@ object AudioOutputManager {
     private var audioManager: AudioManager? = null
     private var usbBitPerfect: UsbBitPerfectOutput? = null
     private var simultaneousProcessor: SimultaneousAudioProcessor? = null
+
+    // Every ExoPlayer deck owns its own SimultaneousAudioProcessor (BaseAudioProcessor is not
+    // thread-safe, and two decks run on two playback threads during a crossfade). The settings
+    // below are applied to every live processor, including ones created later by the engine.
+    private val dualProcessors = java.util.concurrent.CopyOnWriteArrayList<SimultaneousAudioProcessor>()
+    @Volatile private var dualEnabledWanted = false
+    @Volatile private var dualVolumeWanted = 1.0f
+
+    fun registerDualProcessor(processor: SimultaneousAudioProcessor) {
+        if (!dualProcessors.addIfAbsent(processor)) return
+        processor.setVolume(dualVolumeWanted)
+        processor.setTargetDevice(dualSecondaryDevice)
+        processor.setEnabled(dualEnabledWanted)
+    }
+
+    fun unregisterDualProcessor(processor: SimultaneousAudioProcessor) {
+        dualProcessors.remove(processor)
+        processor.setEnabled(false)
+    }
     private var onRouteDeviceChanged: ((AudioDeviceInfo?) -> Unit)? = null
     private var callbackRegistered = false
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -145,7 +164,7 @@ object AudioOutputManager {
                     val currentSec = dualSecondaryDevice
                     if (currentSec != null && removedDevices?.any { it.id == currentSec.id } == true) {
                         dualSecondaryDevice = null
-                        simultaneousProcessor?.setTargetDevice(null)
+                        dualProcessors.forEach { it.setTargetDevice(null) }
                     }
                     refreshDevices()
                 }
@@ -177,6 +196,7 @@ object AudioOutputManager {
         val ctx = context.applicationContext
         appContext = ctx
         simultaneousProcessor = processor
+        if (processor != null) registerDualProcessor(processor)
         onRouteDeviceChanged = onApplyPreferredDevice
 
         val mgr = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -324,9 +344,9 @@ object AudioOutputManager {
             activeDevice = effectiveActiveEntry,
             capsuleIconRes = capsuleIcon,
             activeSummary = summary,
-            dualAudioEnabled = simultaneousProcessor?.enabled == true,
+            dualAudioEnabled = dualEnabledWanted,
             dualSecondaryDeviceId = dualSecondaryDevice?.id,
-            dualSecondaryVolume = simultaneousProcessor?.volume ?: 1.0f,
+            dualSecondaryVolume = dualVolumeWanted,
             bitPerfectEnabled = bitPerfectSaved,
             bitPerfectActive = usbBitPerfect?.isConfigured() == true,
             bitPerfectFormatLabel = usbBitPerfect?.negotiatedFormatSummary(),
@@ -370,18 +390,20 @@ object AudioOutputManager {
     }
 
     fun setDualAudioEnabled(enabled: Boolean) {
-        simultaneousProcessor?.setEnabled(enabled)
+        dualEnabledWanted = enabled
+        dualProcessors.forEach { it.setEnabled(enabled) }
         refreshDevices()
     }
 
     fun setDualAudioSecondaryDevice(entry: OutputDeviceEntry?) {
         dualSecondaryDevice = entry?.info
-        simultaneousProcessor?.setTargetDevice(entry?.info)
+        dualProcessors.forEach { it.setTargetDevice(entry?.info) }
         refreshDevices()
     }
 
     fun setDualAudioSecondaryVolume(volume: Float) {
-        simultaneousProcessor?.setVolume(volume)
+        dualVolumeWanted = volume.coerceIn(0f, 1f)
+        dualProcessors.forEach { it.setVolume(dualVolumeWanted) }
         _state.value = _state.value.copy(dualSecondaryVolume = volume.coerceIn(0f, 1f))
     }
 

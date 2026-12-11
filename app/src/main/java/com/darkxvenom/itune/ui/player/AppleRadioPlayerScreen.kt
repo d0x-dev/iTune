@@ -893,7 +893,8 @@ fun AppleRadioPlayerOverlay(
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             isMoreMenuOpen = false
                             isAudioOutputPopupOpen = false
-                            isAudioEnginePopupOpen = !isAudioEnginePopupOpen
+                            isAudioEnginePopupOpen = false
+                            com.darkxvenom.itune.ui.settings.AudioLabLauncher.open()
                         }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 ) {

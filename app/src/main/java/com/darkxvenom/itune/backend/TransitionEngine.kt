@@ -36,6 +36,7 @@ import com.darkxvenom.itune.crossmix.CrossmixStyle
 import com.darkxvenom.itune.crossmix.CrossmixTempoMatch
 import com.darkxvenom.itune.crossmix.CrossmixTrackInput
 import com.darkxvenom.itune.crossmix.TrackAnalysis
+import com.darkxvenom.itune.crossmix.TransportEffect
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import kotlinx.coroutines.CancellationException
@@ -85,6 +86,8 @@ object TransitionEngine {
     private const val SPEED_REFUSED_TOL = 0.0025f
     private const val SEAMLESS_MS = 400L
     private const val TEST_RUNUP_MS = 4_000.0
+    private const val MAX_SETUP_ATTEMPTS = 3
+    private const val RETRY_DELAY_MS = 1_200L
 
     val probe = LevelProbeProcessor()
 
@@ -115,6 +118,20 @@ object TransitionEngine {
     private var startLatencyMs = DEFAULT_START_LATENCY_MS
     private var trackSpeedRefused = false
     private var testJump = false
+
+    // Silent-failure recovery: a transition that could not be armed is retried a few times while
+    // there is still time, instead of quietly degrading into "stop, then load the next song".
+    private var retryWanted = false
+    private var attemptKey: String? = null
+    private var attemptCount = 0
+    private var lastPlannedKey: String? = null
+    @Volatile private var endHandoffGaveUp = false
+
+    // Transport effect (Echo / Tape stop / Filter…) used when the mix is the end-of-song hand-off.
+    private var mixTransport: TransportEffect? = null
+    private var mixTransportMs = 0f
+    private var mixOutBeatMs = 500.0
+    private var mixInBeatMs = 500.0
     private var selfSeeking = false
     private var lastReportedStatus = ""
     private val wakeSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -249,8 +266,24 @@ object TransitionEngine {
         state.autoMix -> CrossmixMode.AUTOMIX
         state.transitionAutoCrossfade -> CrossmixMode.AUTO_CROSSFADE
         SettingsStore.parseCrossfadeDurationMs(state.crossfadeDuration) > 0 -> CrossmixMode.MANUAL_CROSSFADE
+        state.transportFadeEnabled && TransportEffect.fromLabel(state.transportEffect) != TransportEffect.OFF ->
+            CrossmixMode.TRANSPORT_END
         else -> CrossmixMode.OFF
     }
+
+    /**
+     * True while the engine owns the end of the song. The old "fade out, then load the next song"
+     * path only takes over when the engine has given up on this particular hand-off.
+     */
+    fun handlesEndOfTrack(): Boolean {
+        val mode = currentMode(SettingsStore.state.value)
+        if (mode == CrossmixMode.OFF) return false
+        if (mode != CrossmixMode.TRANSPORT_END) return true
+        return !endHandoffGaveUp
+    }
+
+    private fun fadeCapMs(state: SettingsUiState, mode: CrossmixMode): Long =
+        if (mode == CrossmixMode.TRANSPORT_END) state.transportFadeMs.toLong().coerceIn(600L, 4_000L) else manualFadeMs(state)
 
     private fun manualFadeMs(state: SettingsUiState): Long {
         val parsed = SettingsStore.parseCrossfadeDurationMs(state.crossfadeDuration).toLong()
@@ -343,16 +376,36 @@ object TransitionEngine {
 
         if (!player.isPlaying && !player.playWhenReady && !testJump && activeRunning == null) return
 
-        val styleSig = "${mode.name}|${state.crossfadeDuration}|${state.transitionMixLength}|${state.transitionMixStyle}|${state.transitionTempoMatch}|${state.transitionStunts}"
+        val styleSig = "${mode.name}|${state.crossfadeDuration}|${state.transitionMixLength}|${state.transitionMixStyle}|${state.transitionTempoMatch}|${state.transitionStunts}|${state.transportEffect}|${state.transportFadeMs}|${state.transportFadeEnabled}"
         val key = "${current.id}->${next.second.id}@${next.first}#$styleSig"
         if (key == planningKey && !testJump) return
 
         cancelPending()
         planningKey = key
+        if (key != lastPlannedKey) {
+            lastPlannedKey = key
+            endHandoffGaveUp = false
+        }
         val jump = testJump
         testJump = false
         planningJob = scope.launch {
+            retryWanted = false
             prepareTransition(player, current, next, duration, mode, state, jump)
+            if (retryWanted && planningKey == key && running == null && stillCurrent(player, current.id)) {
+                if (attemptKey != key) {
+                    attemptKey = key
+                    attemptCount = 0
+                }
+                attemptCount++
+                if (attemptCount <= MAX_SETUP_ATTEMPTS) {
+                    report("Transition setup retry $attemptCount/$MAX_SETUP_ATTEMPTS…", quietWhileMixing = true)
+                    delay(RETRY_DELAY_MS)
+                    // Let the watcher plan this pair again on its next tick.
+                    if (planningKey == key && running == null) planningKey = null
+                } else if (mode == CrossmixMode.TRANSPORT_END) {
+                    endHandoffGaveUp = true
+                }
+            }
         }
     }
 
@@ -389,6 +442,7 @@ object TransitionEngine {
 
         val inStreamUrl = resolveStreamUrl(inTrack) ?: run {
             report("Couldn't find stream for next song", quietWhileMixing = true)
+            retryWanted = true
             return
         }
 
@@ -440,6 +494,12 @@ object TransitionEngine {
                     outAnalysis = outAnalysis,
                     inAnalysis = inAnalysis,
                 )
+                CrossmixMode.TRANSPORT_END -> CrossmixPlanner.planFixedCrossfade(
+                    outgoingDurationMs = durationMs,
+                    fadeMs = fadeCapMs(state, mode),
+                    outAnalysis = outAnalysis,
+                    inAnalysis = inAnalysis,
+                )
                 CrossmixMode.AUTOMIX -> {
                     if (durationMs < MIN_AUTOMIX_MS) {
                         CrossmixPlanner.planFixedCrossfade(durationMs, 4_000L, outAnalysis, inAnalysis)
@@ -466,6 +526,15 @@ object TransitionEngine {
         } ?: return
 
         val base = running?.base ?: userBaseParameters ?: outgoing.playbackParameters.also { userBaseParameters = it }
+        if (mode == CrossmixMode.TRANSPORT_END) {
+            mixTransport = TransportEffect.fromLabel(state.transportEffect)
+            mixTransportMs = fadeCapMs(state, mode).toFloat()
+            mixOutBeatMs = beatMsFor(outTrack.id) ?: 500.0
+            mixInBeatMs = beatMsFor(inTrack.id) ?: 500.0
+        } else {
+            mixTransport = null
+            mixTransportMs = 0f
+        }
 
         var effectivePlan = plan
         var firstMoveMs = effectivePlan.outMediaAt(min(effectivePlan.inStartBeat, 0f))
@@ -487,7 +556,7 @@ object TransitionEngine {
         if (currentPos > firstMoveMs - MIN_ARM_LEAD_MS) {
             val remainingMs = durationMs - currentPos
             if (remainingMs >= 2_400L) {
-                val quickFadeMs = (remainingMs - 1_400L).coerceIn(1_200L, manualFadeMs(state))
+                val quickFadeMs = (remainingMs - 1_400L).coerceIn(1_200L, fadeCapMs(state, mode).coerceAtLeast(1_200L))
                 effectivePlan = CrossmixPlanner.planFixedCrossfade(
                     outgoingDurationMs = durationMs,
                     fadeMs = quickFadeMs,
@@ -595,9 +664,14 @@ object TransitionEngine {
         if (outgoing.currentPosition > firstMoveMs - MIN_ARM_LEAD_MS) return
 
         report("Pre-buffering next song for ${plan.displayLabel}…", quietWhileMixing = true)
-        val outProcessor = MusicPlayerState.transitionProcessorFor(outgoing) ?: return
+        val outProcessor = MusicPlayerState.transitionProcessorFor(outgoing) ?: run {
+            retryWanted = true
+            return
+        }
         if (!outProcessor.canRender) {
             report("Format (${outProcessor.format}) can't mix: playing through", quietWhileMixing = true)
+            // The format may simply not be configured yet right after a seek or device change.
+            retryWanted = !outProcessor.unsupported
             return
         }
 
@@ -615,10 +689,13 @@ object TransitionEngine {
                 parameters = params,
                 preferredDevice = preferredDevice,
             )
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            retryWanted = true
+            return
+        }
 
         armedDeck = incoming
-        val inProcessor = MusicPlayerState.transitionProcessorFor(incoming) ?: return giveUp(incoming)
+        val inProcessor = MusicPlayerState.transitionProcessorFor(incoming) ?: return giveUp(incoming, outgoing, outTrack.id)
         inProcessor.arm(scriptFor(plan, CrossmixRole.Incoming, plan.inStartMs.toDouble(), 0L))
         inProcessor.setBeatLockDelay(initialDelayMs)
 
@@ -635,7 +712,7 @@ object TransitionEngine {
         while (incoming.playbackState != Player.STATE_READY || !inProcessor.configured) {
             if (failed || !stillCurrent(outgoing, outTrack.id) || outgoing.currentPosition > goDeadline) {
                 incoming.removeListener(errorListener)
-                return giveUp(incoming)
+                return giveUp(incoming, outgoing, outTrack.id)
             }
             delay(35)
         }
@@ -659,7 +736,7 @@ object TransitionEngine {
         val estimatedPlayAt = computePlayAtMs(plan, initialDelayMs, startLatencyMs, base.speed, outProcessor.currentDelayMs)
         if (!waitForOutgoing(outgoing, outTrack.id, estimatedPlayAt - ARM_OUT_BEFORE_PLAY_MS, requirePlaying = true) || failed) {
             incoming.removeListener(errorListener)
-            return giveUp(incoming)
+            return giveUp(incoming, outgoing, outTrack.id)
         }
 
         val prevSession = running?.takeIf { it.incoming === outgoing }
@@ -683,7 +760,7 @@ object TransitionEngine {
         if (!waitForOutgoing(outgoing, outTrack.id, playAt, precise = true, requirePlaying = true)) {
             incoming.removeListener(errorListener)
             outProcessor.clear()
-            return giveUp(incoming)
+            return giveUp(incoming, outgoing, outTrack.id)
         }
         if (failed ||
             incoming.playerError != null ||
@@ -692,7 +769,7 @@ object TransitionEngine {
         ) {
             incoming.removeListener(errorListener)
             outProcessor.clear()
-            return giveUp(incoming)
+            return giveUp(incoming, outgoing, outTrack.id)
         }
         incoming.removeListener(errorListener)
 
@@ -703,12 +780,13 @@ object TransitionEngine {
         planningJob = null
         planningKey = null
 
+        // Flag the mix BEFORE the hand-off so effects/volume code never tears down the outgoing
+        // deck's audio session while it is still audible.
+        active = true
+        _mixing.value = true
         MusicPlayerState.promoteTransitionDeck(incoming, outgoing, nextIndex, inTrack)
         incoming.playWhenReady = true
         incoming.play()
-
-        active = true
-        _mixing.value = true
         report("Mixing · ${plan.displayLabel}")
         session.lastSetSpeed = incoming.playbackParameters.speed
 
@@ -752,6 +830,12 @@ object TransitionEngine {
         }
         jobRef = job
         retiringJobs += job
+    }
+
+    private fun giveUp(incoming: ExoPlayer, outgoing: ExoPlayer, outTrackId: String) {
+        // Only worth retrying when the song we were mixing out of is still the one playing.
+        if (stillCurrent(outgoing, outTrackId)) retryWanted = true
+        giveUp(incoming)
     }
 
     private fun giveUp(incoming: ExoPlayer) {
@@ -916,17 +1000,26 @@ object TransitionEngine {
         lengthBeats = plan.effectiveLengthBeats,
         anchorMs = if (role == CrossmixRole.Outgoing) plan.outStartMs.toDouble() else plan.inMediaAt(0f),
         mediaPerBeatMs = if (role == CrossmixRole.Outgoing) plan.outBeatMs else plan.inMediaPerBeat,
-        musicalBeatMs = if (role == CrossmixRole.Outgoing) plan.outBeatMs else plan.inMediaPerBeat,
-        endBeat = if (role == CrossmixRole.Outgoing) {
-            plan.effectiveLengthBeats + plan.effectiveTailBeats + 2f
-        } else {
-            plan.inSettledBeat
+        // Transport scripts count time in seconds, so endBeat below is a duration in seconds.
+        musicalBeatMs = when {
+            mixTransport != null && role == CrossmixRole.Outgoing -> mixOutBeatMs
+            mixTransport != null -> mixInBeatMs
+            role == CrossmixRole.Outgoing -> plan.outBeatMs
+            else -> plan.inMediaPerBeat
+        },
+        endBeat = when {
+            mixTransport != null && role == CrossmixRole.Outgoing -> plan.effectiveLengthBeats * plan.outBeatMs.toFloat() / 1_000f + 1f
+            mixTransport != null -> plan.effectiveLengthBeats * plan.outBeatMs.toFloat() / 1_000f + 0.5f
+            role == CrossmixRole.Outgoing -> plan.effectiveLengthBeats + plan.effectiveTailBeats + 2f
+            else -> plan.inSettledBeat
         },
         calibrationMs = calibrationMs,
         calibrationNanos = calibrationNanos,
         yieldAmount = plan.yieldAmount,
         swapBeat = plan.effectiveSwapBeat,
         isPlainFade = plan.isPlainFade,
+        transport = mixTransport,
+        transportLengthMs = if (mixTransport != null) (plan.effectiveLengthBeats * plan.outBeatMs).toFloat() else 0f,
     )
 
     private fun stillCurrent(player: ExoPlayer, trackId: String): Boolean =

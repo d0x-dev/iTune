@@ -403,6 +403,13 @@ fun AppleSettingsScreen(
         activeAudioLabTarget = target
         activeAudioEffectPage = page
     }
+    val pendingAudioLab by AudioLabLauncher.request.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAudioLab) {
+        pendingAudioLab?.let { req ->
+            openAudioLab(req.page, req.target)
+            AudioLabLauncher.consume(req)
+        }
+    }
     var showProfileAccount by remember { mutableStateOf(false) }
     var showLyricsSettings by rememberSaveable { mutableStateOf(false) }
     var showDeveloperNews by rememberSaveable { mutableStateOf(false) }

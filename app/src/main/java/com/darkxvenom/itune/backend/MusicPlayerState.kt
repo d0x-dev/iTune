@@ -89,6 +89,7 @@ object MusicPlayerState : Player.Listener {
         val probe: com.darkxvenom.itune.audio.LevelProbeProcessor,
         val bitPerfect: com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor,
         val sink: com.darkxvenom.itune.audio.CrossmixClockSink,
+        val dual: SimultaneousAudioProcessor? = null,
     )
 
     private val deckPipelines = java.util.IdentityHashMap<Player, DeckPipeline>()
@@ -482,7 +483,7 @@ object MusicPlayerState : Player.Listener {
                     DefaultAudioSink.Builder(context).build(),
                     transitionProc,
                 )
-                deckPipelines[this] = DeckPipeline(rack, transitionProc, probeProc, bitPerfectProc, boundSink)
+                deckPipelines[this] = DeckPipeline(rack, transitionProc, probeProc, bitPerfectProc, boundSink, dualProc)
                 if (handleAudioFocus || nativeBitPerfectProcessor == null) {
                     nativeBitPerfectProcessor = bitPerfectProc
                 }
@@ -609,7 +610,7 @@ object MusicPlayerState : Player.Listener {
                             // Trigger selected C++ Transport Transition (Filter, Echo, Rewind, Tape Stop, etc.)
                             // cleanly before the end of the song when Crossfade/AutoMix is OFF.
                             val st = SettingsStore.state.value
-                            if (!TransitionEngine.isTransitionModeActive() &&
+                            if (!TransitionEngine.handlesEndOfTrack() &&
                                 !TransitionEngine.active &&
                                 !TransportTransitions.isFading &&
                                 !holdingFast &&
@@ -1481,7 +1482,10 @@ object MusicPlayerState : Player.Listener {
         preferredDevice: android.media.AudioDeviceInfo?,
     ): ExoPlayer? {
         val ctx = appContext ?: return null
-        val deck = buildDeckPlayer(context = ctx, dualProc = simultaneousProcessor, handleAudioFocus = false)
+        // Each deck gets its OWN dual-output processor: sharing one BaseAudioProcessor between two
+        // playback threads corrupts both streams during the overlap.
+        val deckDual = SimultaneousAudioProcessor(ctx).also { AudioOutputManager.registerDualProcessor(it) }
+        val deck = buildDeckPlayer(context = ctx, dualProc = deckDual, handleAudioFocus = false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferredDevice != null) {
             deck.setPreferredAudioDevice(preferredDevice)
         }
@@ -1515,6 +1519,7 @@ object MusicPlayerState : Player.Listener {
         outgoing.removeListener(this)
         exoPlayer = incoming
         deckPipelines[incoming]?.bitPerfect?.let { nativeBitPerfectProcessor = it }
+        deckPipelines[incoming]?.dual?.let { simultaneousProcessor = it }
         val musicAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1563,6 +1568,7 @@ object MusicPlayerState : Player.Listener {
         if (player === exoPlayer) return
         player.removeListener(this)
         deckPipelines.remove(player)?.let { pipeline ->
+            pipeline.dual?.let { AudioOutputManager.unregisterDualProcessor(it) }
             pipeline.transition.release()
             AudioEngineManager.releaseDeckRack(pipeline.rack)
         }

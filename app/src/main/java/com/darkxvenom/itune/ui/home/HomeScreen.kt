@@ -528,6 +528,10 @@ fun HomeScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    val audioLabRequest by com.darkxvenom.itune.ui.settings.AudioLabLauncher.request.collectAsStateWithLifecycle()
+    LaunchedEffect(audioLabRequest) {
+        if (audioLabRequest != null) showSettings = true
+    }
     var showSources by remember { mutableStateOf(false) }
     var showIShare by remember { mutableStateOf(false) }
     var showDynamicIsland by remember { mutableStateOf(false) }

@@ -115,7 +115,6 @@ object TransportTransitions {
         }
         val from = currentLevel()
         stopFade(keepVolume = true)
-        val anchor = player.currentPosition
         val songId = player.currentMediaItem?.mediaId
         val effect = currentEffect()
         val lengthMs = if (effect == TransportEffect.OFF) min(currentLengthMs(), PlainFadeMaxPauseMs) else currentLengthMs()
@@ -135,7 +134,9 @@ object TransportTransitions {
                 return@launch
             }
             settleTails(processor)
-            finishPause(player, rewindTo = anchor.takeIf { lengthMs >= 700f })
+            // No rewind-seek here: seeking flushes the decoder/AudioTrack, which is exactly the
+            // stutter heard on the next play tap (worst on streamed songs).
+            finishPause(player, rewindTo = null)
             h.onPausedCleanly()
         }
     }

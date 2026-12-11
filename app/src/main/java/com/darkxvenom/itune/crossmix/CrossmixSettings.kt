@@ -16,6 +16,9 @@ enum class CrossmixMode {
     AUTO_CROSSFADE,
     MANUAL_CROSSFADE,
     AUTOMIX,
+
+    /** End-of-song hand-off driven by the Afterglow/transport effect (Echo, Tape stop, Filter…). */
+    TRANSPORT_END,
 }
 
 enum class CrossmixLength(val scale: Float) {

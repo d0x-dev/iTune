@@ -1968,7 +1968,8 @@ fun ITuneMusicPlayer(
                                     isMoreMenuOpen = false
                                     isISharePopupOpen = false
                                     isAudioOutputPopupOpen = false
-                                    isAudioEnginePopupOpen = !isAudioEnginePopupOpen
+                                    isAudioEnginePopupOpen = false
+                                    com.darkxvenom.itune.ui.settings.AudioLabLauncher.open()
                                 }
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
@@ -2390,7 +2391,7 @@ fun ITuneMusicPlayer(
                 onOpenEnginePopup = { x, y ->
                     enginePillAnchorXPx = x
                     enginePillAnchorYPx = y
-                    isAudioEnginePopupOpen = true
+                    com.darkxvenom.itune.ui.settings.AudioLabLauncher.open()
                 },
                 onOpenCustomize = {
                     studioController.open()
