@@ -44,7 +44,7 @@ object TidalInstances {
 
     /** Curated list, refreshed without an app release by editing this file on main. */
     const val REMOTE_URL =
-        "https://raw.githubusercontent.com/OreoMuncher45/iTune/main/tidal-instances.json"
+        "https://raw.githubusercontent.com/d0x-dev/iTune/main/tidal-instances.json"
 
     const val DEFAULT_RELAY_URL = "https://itune-tidal-relay.darkxvenom44.workers.dev"
     private const val DEFAULT_RELAY_ACCESS = "068cc7d5800ca427eeb0a71b5de99703d6fd9849e52a60d3"
