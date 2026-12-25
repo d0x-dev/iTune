@@ -16,7 +16,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.SoundPool
@@ -769,7 +768,9 @@ internal fun HeroRollGachaPage(
                     val overhangPx = (unit * RollOverhang).toPx()
                     val glowX = w + overhangPx - focusPx / 2f
                     val glowY = (unit * RollCenterY).toPx()
-                    val mesh: RuntimeShader? = if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(RollMeshShaderSrc) }.getOrNull() else null
+                    val mesh: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        runCatching { createAgslShader(RollMeshShaderSrc) }.getOrNull()
+                    } else null
                     val meshPaint = Paint()
                     val washPaint = Paint().apply { isDither = true }
                     val wanderPaint = Paint().apply { isDither = true }
@@ -801,25 +802,25 @@ internal fun HeroRollGachaPage(
                             val glowY2 = glowY + sin(t * 0.8f) * focusPx * 0.04f
                             val glowCore = (0.75f + rush * 0.2f).coerceAtMost(1f)
 
-                            if (mesh != null && Build.VERSION.SDK_INT >= 33) {
-                                mesh.setFloatUniform("size", w, h)
-                                mesh.setFloatUniform("time", t)
-                                mesh.setFloatUniform("washFrom", x0, 0f)
-                                mesh.setFloatUniform("washDir", dx, dy)
-                                mesh.setFloatUniform("wander", wanderX, wanderY, wanderR)
-                                mesh.setFloatUniform("glow", glowX, glowY2, glowR)
-                                mesh.setFloatUniform("glowCore", glowCore)
-                                mesh.setFloatUniform("bloomA", w * (0.3f + 0.16f * sin(t * 0.17f + 0.7f)), h * (0.4f + 0.08f * cos(t * 0.23f)), w * 0.68f)
-                                mesh.setFloatUniform("bloomB", w * (0.72f + 0.12f * sin(t * 0.13f + 2.1f)), h * (0.64f + 0.07f * sin(t * 0.29f + 0.4f)), w * 0.72f)
-                                mesh.setFloatUniform("bloomC", w * (0.55f + 0.2f * sin(t * 0.11f + 4.2f)), h * (0.24f + 0.06f * cos(t * 0.19f + 1.1f)), w * 0.6f)
-                                mesh.setColorUniform("washA", lerp(dark, lit, 0.55f).toArgb())
-                                mesh.setColorUniform("washB", lerp(dark, lit, 0.22f).toArgb())
-                                mesh.setColorUniform("washC", dark.toArgb())
-                                mesh.setColorUniform("lit", lit.toArgb())
-                                mesh.setColorUniform("accentA", shiftHue(above.value, 26f, 1.05f, 0.95f))
-                                mesh.setColorUniform("accentB", shiftHue(below.value, -22f, 1.1f, 1.45f))
-                                mesh.setColorUniform("accentC", shiftHue(lit, 48f, 1f, 0.85f))
-                                meshPaint.shader = mesh
+                            if (mesh != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                mesh.setAgslUniform("size", w, h)
+                                mesh.setAgslUniform("time", t)
+                                mesh.setAgslUniform("washFrom", x0, 0f)
+                                mesh.setAgslUniform("washDir", dx, dy)
+                                mesh.setAgslUniform("wander", wanderX, wanderY, wanderR)
+                                mesh.setAgslUniform("glow", glowX, glowY2, glowR)
+                                mesh.setAgslUniform("glowCore", glowCore)
+                                mesh.setAgslUniform("bloomA", w * (0.3f + 0.16f * sin(t * 0.17f + 0.7f)), h * (0.4f + 0.08f * cos(t * 0.23f)), w * 0.68f)
+                                mesh.setAgslUniform("bloomB", w * (0.72f + 0.12f * sin(t * 0.13f + 2.1f)), h * (0.64f + 0.07f * sin(t * 0.29f + 0.4f)), w * 0.72f)
+                                mesh.setAgslUniform("bloomC", w * (0.55f + 0.2f * sin(t * 0.11f + 4.2f)), h * (0.24f + 0.06f * cos(t * 0.19f + 1.1f)), w * 0.6f)
+                                mesh.setAgslColorUniform("washA", lerp(dark, lit, 0.55f).toArgb())
+                                mesh.setAgslColorUniform("washB", lerp(dark, lit, 0.22f).toArgb())
+                                mesh.setAgslColorUniform("washC", dark.toArgb())
+                                mesh.setAgslColorUniform("lit", lit.toArgb())
+                                mesh.setAgslColorUniform("accentA", shiftHue(above.value, 26f, 1.05f, 0.95f))
+                                mesh.setAgslColorUniform("accentB", shiftHue(below.value, -22f, 1.1f, 1.45f))
+                                mesh.setAgslColorUniform("accentC", shiftHue(lit, 48f, 1f, 0.85f))
+                                meshPaint.shader = mesh.asAgslPaintShader()
                                 native.drawRect(0f, 0f, w, h, meshPaint)
                             } else {
                                 values[0] = dx; values[1] = -dy; values[2] = x0

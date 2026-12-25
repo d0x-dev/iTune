@@ -1,7 +1,5 @@
 package com.darkxvenom.itune.ui.player.styles
 
-import android.graphics.RenderEffect as PlatformRenderEffect
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -167,16 +165,19 @@ internal fun appleLyricsBlurForRadius(radius: Float): RenderEffect? {
 @RequiresApi(Build.VERSION_CODES.S)
 private object Api31BlurHelper {
     fun createDecalBlur(radius: Float): RenderEffect =
-        PlatformRenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL).asComposeRenderEffect()
+        android.graphics.RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL).asComposeRenderEffect()
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private object Api33ShaderHelper {
-    fun create(source: String): RuntimeShader = RuntimeShader(source)
-    fun setUniform(shader: RuntimeShader, name: String, v: Float) = shader.setFloatUniform(name, v)
-    fun setUniform2(shader: RuntimeShader, name: String, a: Float, b: Float) = shader.setFloatUniform(name, a, b)
-    fun toEffect(shader: RuntimeShader, inputName: String): RenderEffect =
-        PlatformRenderEffect.createRuntimeShaderEffect(shader, inputName).asComposeRenderEffect()
+    fun create(source: String): Any = android.graphics.RuntimeShader(source)
+    fun setUniform(shader: Any, name: String, v: Float) =
+        (shader as android.graphics.RuntimeShader).setFloatUniform(name, v)
+    fun setUniform2(shader: Any, name: String, a: Float, b: Float) =
+        (shader as android.graphics.RuntimeShader).setFloatUniform(name, a, b)
+    fun toEffect(shader: Any, inputName: String): RenderEffect =
+        android.graphics.RenderEffect.createRuntimeShaderEffect(shader as android.graphics.RuntimeShader, inputName)
+            .asComposeRenderEffect()
 }
 
 private val AppleLyricsTapShape = RoundedCornerShape(12.dp)
@@ -431,7 +432,7 @@ private class BloomEffectCache {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun effectFor(
-        shader: RuntimeShader,
+        shader: Any,
         headX: Float,
         amplitude: Float,
         glow: Float,
@@ -940,7 +941,7 @@ private fun rememberBloomModifier(
 ): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return Modifier
     val shader = remember {
-        (sharedBloomShader as? RuntimeShader) ?: Api33ShaderHelper.create(BloomAgsl).also { sharedBloomShader = it }
+        sharedBloomShader ?: Api33ShaderHelper.create(BloomAgsl).also { sharedBloomShader = it }
     }
     val cache = remember(highBloom, pixelScale) { BloomEffectCache() }
 
@@ -1039,7 +1040,7 @@ private fun rememberLegacyWaveModifier(
     }
 
     val shader = remember {
-        (sharedLegacyWaveShader as? RuntimeShader) ?: Api33ShaderHelper.create(LegacyWaveAgsl).also {
+        sharedLegacyWaveShader ?: Api33ShaderHelper.create(LegacyWaveAgsl).also {
             sharedLegacyWaveShader = it
         }
     }

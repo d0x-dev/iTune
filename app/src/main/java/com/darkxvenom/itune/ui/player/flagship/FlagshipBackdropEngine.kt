@@ -15,7 +15,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Matrix
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.util.LruCache
@@ -138,9 +137,9 @@ half4 main(float2 fragCoord) {
 }
 """
 
-private val sharedAmbientShader: RuntimeShader? by lazy {
+private val sharedAmbientShader: Any? by lazy {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        runCatching { RuntimeShader(AmbientMeshShaderSource) }.getOrNull()
+        Api33FlagshipBackdropHelper.createShader(AmbientMeshShaderSource)
     } else null
 }
 
@@ -173,18 +172,18 @@ internal fun FlagshipAmbientBackdrop(
 ) {
     val currentTime by rememberUpdatedState(time)
     val step by remember { derivedStateOf { floor(currentTime() * StepsPerSecond) } }
-    val shader = sharedAmbientShader
+    val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) sharedAmbientShader else null
     Spacer(
         modifier = modifier
             .downscaledBackdropLayer()
             .then(
                 if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     Modifier.drawWithCache {
-                        val brush = ShaderBrush(shader)
+                        val brush = Api33FlagshipBackdropHelper.toShaderBrush(shader)
                         val grid = FloatArray(GridSide * GridSide * 4)
                         onDrawBehind {
                             colors.gridInto(grid)
-                            applyAmbientShaderUniforms(shader, size.width, size.height, step / StepsPerSecond, grid)
+                            Api33FlagshipBackdropHelper.applyAmbientUniforms(shader, size.width, size.height, step / StepsPerSecond, grid)
                             drawRect(brush)
                         }
                     }
@@ -221,16 +220,57 @@ internal fun FlagshipAmbientBackdrop(
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun applyAmbientShaderUniforms(
-    shader: RuntimeShader,
-    width: Float,
-    height: Float,
-    timeSec: Float,
-    grid: FloatArray,
-) {
-    shader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-    shader.setFloatUniform("time", timeSec)
-    shader.setFloatUniform("grid", grid)
+private object Api33FlagshipBackdropHelper {
+    fun createShader(source: String): Any? =
+        runCatching { android.graphics.RuntimeShader(source) }.getOrNull()
+
+    fun toShaderBrush(shaderObj: Any): ShaderBrush =
+        ShaderBrush(shaderObj as android.graphics.RuntimeShader)
+
+    fun applyAmbientUniforms(
+        shaderObj: Any,
+        width: Float,
+        height: Float,
+        timeSec: Float,
+        grid: FloatArray,
+    ) {
+        val shader = shaderObj as android.graphics.RuntimeShader
+        shader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
+        shader.setFloatUniform("time", timeSec)
+        shader.setFloatUniform("grid", grid)
+    }
+
+    fun buildWarpBrushAndInput(
+        shaderObj: Any,
+        bitmap: Bitmap,
+        width: Float,
+        height: Float,
+    ): Pair<ShaderBrush, BitmapShader> {
+        val shader = shaderObj as android.graphics.RuntimeShader
+        val input = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+            setLocalMatrix(
+                Matrix().apply {
+                    setScale(width / bitmap.width.coerceAtLeast(1), height / bitmap.height.coerceAtLeast(1))
+                },
+            )
+        }
+        return ShaderBrush(shader) to input
+    }
+
+    fun applyWarpUniforms(
+        shaderObj: Any,
+        input: BitmapShader,
+        width: Float,
+        height: Float,
+        timeSec: Float,
+    ) {
+        val shader = shaderObj as android.graphics.RuntimeShader
+        shader.setInputShader("image", input)
+        shader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
+        shader.setFloatUniform("time", timeSec)
+        shader.setFloatUniform("zoom", BackdropZoom)
+    }
 }
 
 internal fun Modifier.downscaledBackdropLayer(): Modifier = layout { measurable, constraints ->
@@ -371,7 +411,7 @@ half4 main(float2 fragCoord) {
 
 private val sharedWarpShader: Any? by lazy {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        runCatching { RuntimeShader(DirectWarpShaderSource) }.getOrNull()
+        Api33FlagshipBackdropHelper.createShader(DirectWarpShaderSource)
     } else null
 }
 
@@ -400,7 +440,7 @@ internal fun FlagshipCoverGradientBackdrop(
     val blurred by produceState<Bitmap?>(null, url) {
         value = if (!url.isNullOrBlank()) loadBlurredCoverBitmap(context, url, samplePx = 48, blurRadius = 4) else null
     }
-    val warpShader = sharedWarpShader
+    val warpShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) sharedWarpShader else null
     if (warpShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Spacer(
             modifier = modifier
@@ -408,10 +448,10 @@ internal fun FlagshipCoverGradientBackdrop(
                 .downscaledBackdropLayer()
                 .drawWithCache {
                     val bmp = blurred
-                    val shaderPair = bmp?.let { buildWarpBrushAndInput(warpShader, it, size.width, size.height) }
+                    val shaderPair = bmp?.let { Api33FlagshipBackdropHelper.buildWarpBrushAndInput(warpShader, it, size.width, size.height) }
                     onDrawBehind {
                         if (shaderPair != null) {
-                            applyWarpUniforms(warpShader, shaderPair.second, size.width, size.height, step / StepsPerSecond)
+                            Api33FlagshipBackdropHelper.applyWarpUniforms(warpShader, shaderPair.second, size.width, size.height, step / StepsPerSecond)
                             drawRect(brush = shaderPair.first)
                         } else {
                             drawRect(fallbackColors.tone(ToneDeep))
@@ -454,40 +494,6 @@ internal fun FlagshipCoverGradientBackdrop(
                 },
         )
     }
-}
-
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun buildWarpBrushAndInput(
-    shaderObj: Any,
-    bitmap: Bitmap,
-    width: Float,
-    height: Float,
-): Pair<ShaderBrush, BitmapShader> {
-    val shader = shaderObj as RuntimeShader
-    val input = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-        filterMode = BitmapShader.FILTER_MODE_LINEAR
-        setLocalMatrix(
-            Matrix().apply {
-                setScale(width / bitmap.width.coerceAtLeast(1), height / bitmap.height.coerceAtLeast(1))
-            },
-        )
-    }
-    return ShaderBrush(shader) to input
-}
-
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun applyWarpUniforms(
-    shaderObj: Any,
-    input: BitmapShader,
-    width: Float,
-    height: Float,
-    timeSec: Float,
-) {
-    val shader = shaderObj as RuntimeShader
-    shader.setInputShader("image", input)
-    shader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-    shader.setFloatUniform("time", timeSec)
-    shader.setFloatUniform("zoom", BackdropZoom)
 }
 
 /**

@@ -15,7 +15,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -92,7 +91,7 @@ internal object FlagshipBlurCache {
         radius: Float,
         tileMode: Shader.TileMode = Shader.TileMode.CLAMP,
         allowLargeRadius: Boolean = false,
-    ): android.graphics.RenderEffect? {
+    ): Any? {
         if (radius <= 0.5f) return null
         val capped = if (Build.VERSION.SDK_INT <= 34 && !allowLargeRadius) radius.coerceAtMost(54f) else radius
         val quant = when {
@@ -104,9 +103,8 @@ internal object FlagshipBlurCache {
         val step = (capped / quant).roundToInt().coerceAtLeast(1)
         val key = (step * 100) + (quant * 10).toInt() + tileMode.ordinal + 10_000
         return androidCache.getOrPut(key) {
-            val r = step * quant
-            android.graphics.RenderEffect.createBlurEffect(r, r, tileMode)
-        } as android.graphics.RenderEffect
+            Api31FlagshipBlurHelper.createBlur(step * quant, tileMode)
+        }
     }
 
     private fun tileModeKey(mode: TileMode): Int = when (mode) {
@@ -271,12 +269,45 @@ internal fun FlagshipProgressiveBlurBands(
     )
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun createRampShaders(count: Int): List<Any?> = List(count) {
-    runCatching { RuntimeShader(VerticalAlphaRampAgsl) }.getOrNull()
+@RequiresApi(Build.VERSION_CODES.S)
+private object Api31FlagshipBlurHelper {
+    fun createBlur(radius: Float, tileMode: Shader.TileMode): Any =
+        android.graphics.RenderEffect.createBlurEffect(radius, radius, tileMode)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object Api33FlagshipFrostHelper {
+    fun createRampShaders(count: Int): List<Any?> = List(count) {
+        runCatching { android.graphics.RuntimeShader(VerticalAlphaRampAgsl) }.getOrNull()
+    }
+
+    fun buildProgressiveBandEffect(
+        shaderObj: Any?,
+        radius: Float,
+        topY: Float,
+        bottomY: Float,
+        bandStart: Float,
+        bandEnd: Float,
+    ): RenderEffect? {
+        val shader = shaderObj as? android.graphics.RuntimeShader ?: return null
+        val blur = FlagshipBlurCache.getPlatformBlur(radius, Shader.TileMode.CLAMP, allowLargeRadius = true)
+            as? android.graphics.RenderEffect ?: return null
+        shader.setFloatUniform("topY", topY)
+        shader.setFloatUniform("bottomY", bottomY)
+        shader.setFloatUniform("bandStart", bandStart)
+        shader.setFloatUniform("bandEnd", bandEnd)
+        val maskEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+        return android.graphics.RenderEffect.createChainEffect(maskEffect, blur).asComposeRenderEffect()
+    }
+}
+
+private fun createRampShaders(count: Int): List<Any?> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Api33FlagshipFrostHelper.createRampShaders(count)
+    } else {
+        emptyList()
+    }
+
 private fun buildProgressiveBandEffect(
     shaderObj: Any?,
     radius: Float,
@@ -284,17 +315,19 @@ private fun buildProgressiveBandEffect(
     bottomY: Float,
     bandStart: Float,
     bandEnd: Float,
-): RenderEffect? {
-    val shader = shaderObj as? RuntimeShader ?: return null
-    val blur = FlagshipBlurCache.getPlatformBlur(radius, Shader.TileMode.CLAMP, allowLargeRadius = true)
-        ?: return null
-    shader.setFloatUniform("topY", topY)
-    shader.setFloatUniform("bottomY", bottomY)
-    shader.setFloatUniform("bandStart", bandStart)
-    shader.setFloatUniform("bandEnd", bandEnd)
-    val maskEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
-    return android.graphics.RenderEffect.createChainEffect(maskEffect, blur).asComposeRenderEffect()
-}
+): RenderEffect? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Api33FlagshipFrostHelper.buildProgressiveBandEffect(
+            shaderObj = shaderObj,
+            radius = radius,
+            topY = topY,
+            bottomY = bottomY,
+            bandStart = bandStart,
+            bandEnd = bandEnd,
+        )
+    } else {
+        null
+    }
 
 private fun buildSmoothstepStops(
     topFraction: Float,
