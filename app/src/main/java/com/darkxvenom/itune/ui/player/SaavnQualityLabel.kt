@@ -44,7 +44,7 @@ import com.darkxvenom.itune.data.saavn.SaavnStatus
 
 /**
  * Player capsule content while the JioSaavn provider is on:
- * "Finding a better stream" (breathing pulse while searching) → "High Quality AAC" when found.
+ * "Upgrading Quality" (breathing pulse while searching) → "Lossless" when confirmed.
  */
 @Composable
 fun SaavnQualityLabel(status: SaavnStatus) {
@@ -75,14 +75,24 @@ fun SaavnQualityLabel(status: SaavnStatus) {
         if (upgrading) {
             Text("Upgrading Quality", style = style, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
         } else {
-            ShimmerLabel("High Quality AAC", style)
+            LosslessShimmerLabel("Lossless", style)
         }
     }
 }
 
+/** True when a stream quality string represents a high-quality / lossless stream shown as "Lossless". */
+fun isHighQualityBadgeLabel(quality: String?): Boolean {
+    if (quality.isNullOrBlank()) return false
+    val q = quality.lowercase(java.util.Locale.ROOT)
+    return "lossless" in q || "flac" in q || "alac" in q ||
+        "wav" in q || "aiff" in q || "hi-res" in q ||
+        "hires" in q || "high quality" in q || "320" in q ||
+        "256" in q || "24-bit" in q || "16-bit" in q
+}
+
 /** Highlight band sweeping across the text every ~3s — a confirmed result, not just a label. */
 @Composable
-private fun ShimmerLabel(text: String, style: TextStyle) {
+fun LosslessShimmerLabel(text: String, style: TextStyle) {
     val t = rememberInfiniteTransition(label = "saavnShimmer").animateFloat(
         initialValue = -1f, targetValue = 2f,
         animationSpec = infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart),

@@ -501,6 +501,9 @@ object MusicPlayerState : Player.Listener {
                 if (handleAudioFocus || nativeBitPerfectProcessor == null) {
                     nativeBitPerfectProcessor = bitPerfectProc
                 }
+                if (handleAudioFocus) {
+                    addAnalyticsListener(com.darkxvenom.itune.audio.PipelineTelemetry)
+                }
                 volume = AudioEngineManager.shapeVolume(this@MusicPlayerState.volume)
                 val preferredId = AudioOutputManager.state.value.preferredDeviceId
                 val preferred = AudioOutputManager.state.value.devices.firstOrNull { it.id == preferredId }

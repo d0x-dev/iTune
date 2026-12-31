@@ -587,6 +587,7 @@ fun ITuneMusicPlayer(
     var isISharePopupOpen by remember { mutableStateOf(false) }
     var isAudioOutputPopupOpen by remember { mutableStateOf(false) }
     var isAudioEnginePopupOpen by remember { mutableStateOf(false) }
+    var isSignalPathSheetOpen by remember { mutableStateOf(false) }
     var ishareAnchorXPx by remember { mutableFloatStateOf(0f) }
     var ishareAnchorYPx by remember { mutableFloatStateOf(0f) }
     var airbudsAnchorXPx by remember { mutableFloatStateOf(0f) }
@@ -1182,7 +1183,11 @@ fun ITuneMusicPlayer(
 
         val easedSp = smoothstepSheet(sp)
         val cornerNorm = (sp / 0.85f).coerceIn(0f, 1f)
-        val effectiveScale = if (coverZoomProgress < 0.5f) squarePlayPauseScale else 1.0f
+        val effectiveScale = lerpFloat(
+            1.0f,
+            if (coverZoomProgress < 0.5f) squarePlayPauseScale else 1.0f,
+            easedSp,
+        )
 
         val coverWindowShape = remember {
             object : androidx.compose.ui.graphics.Shape {
@@ -1224,10 +1229,13 @@ fun ITuneMusicPlayer(
                     val aW = lerpFloat(miniArtSizePx, fullArtWidthPx, easedSp).coerceAtLeast(1f)
                     val aH = lerpFloat(miniArtSizePx, fullArtHeightPx, easedSp).coerceAtLeast(1f)
                     val sx = (aW / fullArtWidthPx).coerceAtLeast(0.01f)
+                    val effW = aW * effectiveScale
+                    val effH = aH * effectiveScale
                     val cornerPx = lerpFloat(miniArtRadiusPx, fullArtRadiusPx, smoothstepSheet(cornerNorm)).coerceAtLeast(0f)
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                    translationX = aL
-                    translationY = aT
+                    // Offset translation so play/pause zoom scales around the artwork center, not its top-left corner.
+                    translationX = aL + (aW - effW) * 0.5f
+                    translationY = aT + (aH - effH) * 0.5f
                     scaleX = sx * effectiveScale
                     scaleY = sx * effectiveScale
                     coverWindowShape.width = fullArtWidthPx
@@ -1977,7 +1985,7 @@ fun ITuneMusicPlayer(
                                     isISharePopupOpen = false
                                     isAudioOutputPopupOpen = false
                                     isAudioEnginePopupOpen = false
-                                    com.darkxvenom.itune.ui.settings.AudioLabLauncher.open()
+                                    isSignalPathSheetOpen = true
                                 }
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
@@ -1988,6 +1996,7 @@ fun ITuneMusicPlayer(
                             label = "audioEnginePillContent",
                         ) { (upgradingNow, meta) ->
                             val (badge, saavn, extensionQuality) = meta
+                            val showLosslessExtension = isHighQualityBadgeLabel(extensionQuality)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2007,14 +2016,26 @@ fun ITuneMusicPlayer(
                                         maxLines = 1,
                                     )
                                 } else {
-                                    if (!(badge.isBrandedITune && saavn != null)) Image(
+                                    if (!((badge.isBrandedITune && saavn != null) || showLosslessExtension)) Image(
                                         painter = painterResource(badge.iconRes),
                                         contentDescription = badge.text,
                                         colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    if (extensionQuality != null) {
+                                    if (showLosslessExtension) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_lossless),
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(width = 16.dp, height = 12.dp),
+                                        )
+                                        LosslessShimmerLabel(
+                                            "Lossless",
+                                            MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold),
+                                        )
+                                    } else if (extensionQuality != null) {
                                         Text(extensionQuality, color = Color.White,
                                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold),
                                             maxLines = 1)
@@ -2629,6 +2650,16 @@ fun ITuneMusicPlayer(
             },
             modifier = Modifier.zIndex(83f)
         )
+
+        if (isSignalPathSheetOpen) {
+            SignalPathSheet(
+                track = track,
+                onDismiss = {
+                    lastLyricsInteractionTime = System.currentTimeMillis()
+                    isSignalPathSheetOpen = false
+                },
+            )
+        }
 
         // ── 12. Long-Press Player Style Card Grid Selector ──
         PlayerStyleSelectorOverlay(

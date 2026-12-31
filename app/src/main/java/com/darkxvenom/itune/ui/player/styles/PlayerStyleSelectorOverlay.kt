@@ -508,7 +508,12 @@ fun FlagshipPreviewCard(
     val corner = settings.coverCornerRadius.coerceIn(0, 36).dp
     val fullScreenArt = settings.fullScreenCoverArt && !secondary
     val traces by com.darkxvenom.itune.audio.StreamTraceStore.traces.collectAsStateWithLifecycle()
-    val qualityLabel = track?.let { traces[it.id]?.quality }?.takeIf { it.isNotBlank() } ?: "Audio"
+    val rawQualityLabel = track?.let { traces[it.id]?.quality }?.takeIf { it.isNotBlank() }
+    val qualityLabel = when {
+        com.darkxvenom.itune.ui.player.isHighQualityBadgeLabel(rawQualityLabel) -> "Lossless"
+        rawQualityLabel != null -> rawQualityLabel
+        else -> "Audio"
+    }
     val lyrics = MusicPlayerState.lyrics
     val activeLine = remember(lyrics, pos / 400L) { lyrics.lastOrNull { it.timeMs <= pos }?.text }
 
