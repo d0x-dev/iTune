@@ -1,0 +1,60 @@
+name: New Year Festival Schedule
+
+on:
+  schedule:
+    # Jan 1 00:00 IST (UTC+05:30) = Dec 31 18:30 UTC
+    - cron: "30 18 31 12 *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: festival-new-year
+  cancel-in-progress: false
+
+jobs:
+  enable-new-year-festival:
+    if: github.repository == 'd0x-dev/iTune'
+    name: Enable Happy New Year Festival
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+
+      - name: Update festivals.json
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("assets/festivals/festivals.json")
+          path.parent.mkdir(parents=True, exist_ok=True)
+          payload = {
+              "festival": True,
+              "text": "Happy New Year",
+              "color": "#FFD700",
+          }
+          path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Validate JSON
+        run: python3 -m json.tool assets/festivals/festivals.json
+
+      - name: Commit and push change
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/festivals/festivals.json
+          if git diff --cached --quiet; then
+            echo "festivals.json already matches the New Year configuration; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(festival): enable Happy New Year banner [skip ci]"
+          git push origin HEAD:main
