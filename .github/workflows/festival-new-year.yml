@@ -2,9 +2,20 @@ name: New Year Festival Schedule
 
 on:
   schedule:
-    # Jan 1 00:00 IST (UTC+05:30) = Dec 31 18:30 UTC
+    # Jan 1 00:00 IST (UTC+05:30) = Dec 31 18:30 UTC (enable)
     - cron: "30 18 31 12 *"
+    # Jan 2 00:00 IST (UTC+05:30) = Jan 1 18:30 UTC (disable)
+    - cron: "30 18 1 1 *"
   workflow_dispatch:
+    inputs:
+      action:
+        description: "Festival action to run manually"
+        type: choice
+        required: true
+        default: enable
+        options:
+          - enable
+          - disable
 
 permissions:
   contents: read
@@ -14,9 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  enable-new-year-festival:
+  update-new-year-festival:
     if: github.repository == 'd0x-dev/iTune'
-    name: Enable Happy New Year Festival
+    name: Update Happy New Year Festival
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -29,32 +40,75 @@ jobs:
           ref: main
 
       - name: Update festivals.json
+        id: update
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          DISPATCH_ACTION: ${{ inputs.action }}
         run: |
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
+
+          event_name = os.environ["EVENT_NAME"]
+          schedule = os.environ.get("SCHEDULE_CRON", "")
+          dispatch_action = os.environ.get("DISPATCH_ACTION", "enable")
+
+          if event_name == "schedule":
+              if schedule == "30 18 31 12 *":
+                  action = "enable"
+              elif schedule == "30 18 1 1 *":
+                  action = "disable"
+              else:
+                  raise SystemExit(f"Unexpected cron schedule: {schedule!r}")
+          elif event_name == "workflow_dispatch":
+              action = dispatch_action
+          else:
+              raise SystemExit(f"Unexpected event: {event_name!r}")
 
           path = Path("assets/festivals/festivals.json")
           path.parent.mkdir(parents=True, exist_ok=True)
-          payload = {
-              "festival": True,
-              "text": "Happy New Year",
-              "color": "#FFD700",
-          }
+
+          if action == "enable":
+              payload = {
+                  "festival": True,
+                  "text": "Happy New Year",
+                  "color": "#FFD700",
+              }
+              commit_msg = "chore(festival): enable Happy New Year banner [skip ci]"
+          elif action == "disable":
+              try:
+                  existing = json.loads(path.read_text(encoding="utf-8"))
+                  payload = existing if isinstance(existing, dict) else {}
+              except Exception:
+                  payload = {}
+              payload["festival"] = False
+              commit_msg = "chore(festival): disable festival banner [skip ci]"
+          else:
+              raise SystemExit(f"Unexpected action: {action!r}")
+
           path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          github_output = os.environ.get("GITHUB_OUTPUT")
+          if github_output:
+              with open(github_output, "a", encoding="utf-8") as fh:
+                  fh.write(f"commit_msg={commit_msg}\n")
+          print(f"action={action}")
           PY
 
       - name: Validate JSON
         run: python3 -m json.tool assets/festivals/festivals.json
 
       - name: Commit and push change
+        env:
+          COMMIT_MSG: ${{ steps.update.outputs.commit_msg }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/festivals/festivals.json
           if git diff --cached --quiet; then
-            echo "festivals.json already matches the New Year configuration; nothing to commit."
+            echo "festivals.json already matches the requested state; nothing to commit."
             exit 0
           fi
-          git commit -m "chore(festival): enable Happy New Year banner [skip ci]"
+          git commit -m "$COMMIT_MSG"
           git push origin HEAD:main
