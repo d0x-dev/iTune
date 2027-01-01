@@ -169,6 +169,7 @@ internal fun FlagshipSheetBackdrop(
         }
         SettingsStore.PLAYER_BACKDROP_RAIN -> {
             com.darkxvenom.itune.ui.player.RainyWindowBackground(
+                artUrl = url,
                 modifier = modifier.fillMaxSize(),
             )
         }

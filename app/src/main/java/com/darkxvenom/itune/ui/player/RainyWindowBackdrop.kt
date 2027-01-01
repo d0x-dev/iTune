@@ -3,8 +3,8 @@
  *
  * Originally created by DxV Studio ~~ Dark.
  * Credits: DxV Studio, AirBeats, and Dark.
- * "Rainy window with drops" (LgRainWindow / uvq11-rain) bokeh palette, droplet physics,
- * and inverted-lens optics adapted from AIMRAN Library for Jetpack Compose.
+ * Photorealistic frosted-glass raindrop simulation, pinning friction, merging, trails,
+ * and dome lens refraction adapted from Aceternity UI's `RaindropShader`.
  *
  * This file is part of iTune and is licensed under the GNU General Public License v3.0 (GPL-3.0).
  * Any copying, modification, or redistribution of this code must strictly comply with the
@@ -13,213 +13,425 @@
 
 package com.darkxvenom.itune.ui.player
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.createBitmap
+import coil.Coil
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
+import kotlin.math.pow
 import kotlin.random.Random
 
-private val RainNightTop = Color(0xFF0A0F24)
-private val RainNightMid = Color(0xFF1B1238)
-private val RainNightBottom = Color(0xFF2A1530)
+private const val MAX_GPU_DROPS = 28
+private const val MAX_GPU_TRAILS = 28
 
-private val RainWarmAmber = Color(0xFFFFB347)
-private val RainWarmCream = Color(0xFFFFF1C1)
-private val RainSoftPink = Color(0xFFFF8FAB)
-private val RainSoftBlue = Color(0xFF9AD0FF)
-
-private data class BokehOrb(
-    val xFrac: Float,
-    val yFrac: Float,
-    val rxFrac: Float,
-    val ryFrac: Float,
-    val colorSlot: Int, // 0=primary, 1=secondary, 2=amber, 3=cream, 4=pink, 5=blue
-    val alpha: Float,
+private data class RealRainDrop(
+    var x: Float,      // 0..1 across width
+    var y: Float,      // 0..1 across height
+    var r: Float,      // normalized to height (rMax = dropSize / 100)
+    var age: Float,    // seconds
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var life: Float,
+    val seed: Float,
 )
 
-// Exact 18 bokeh lights from LgRainWindow's --sc CSS radial-gradient stack
-private val CityBokehOrbs = listOf(
-    BokehOrb(0.55f, 0.46f, 0.030f, 0.043f, 0, 0.70f),
-    BokehOrb(0.91f, 0.37f, 0.057f, 0.081f, 1, 0.68f),
-    BokehOrb(0.24f, 0.43f, 0.054f, 0.077f, 2, 0.56f),
-    BokehOrb(0.93f, 0.49f, 0.061f, 0.087f, 3, 0.67f),
-    BokehOrb(0.21f, 0.43f, 0.038f, 0.055f, 4, 0.87f),
-    BokehOrb(0.54f, 0.81f, 0.049f, 0.070f, 5, 0.60f),
-    BokehOrb(0.23f, 0.52f, 0.089f, 0.128f, 0, 0.81f),
-    BokehOrb(0.93f, 0.59f, 0.046f, 0.066f, 1, 0.78f),
-    BokehOrb(0.28f, 0.79f, 0.036f, 0.052f, 2, 0.89f),
-    BokehOrb(0.42f, 0.71f, 0.036f, 0.051f, 3, 0.90f),
-    BokehOrb(0.53f, 0.54f, 0.077f, 0.110f, 4, 0.69f),
-    BokehOrb(0.96f, 0.22f, 0.071f, 0.102f, 5, 0.90f),
-    BokehOrb(0.78f, 0.67f, 0.055f, 0.079f, 0, 0.91f),
-    BokehOrb(0.42f, 0.67f, 0.059f, 0.085f, 1, 0.75f),
-    BokehOrb(0.24f, 0.56f, 0.040f, 0.057f, 2, 0.80f),
-    BokehOrb(0.62f, 0.84f, 0.060f, 0.086f, 3, 0.80f),
-    BokehOrb(0.34f, 0.31f, 0.075f, 0.107f, 4, 0.73f),
-    BokehOrb(0.99f, 0.54f, 0.071f, 0.102f, 5, 0.70f),
+private data class WetTrailSegment(
+    val x: Float,
+    val y0: Float,
+    val y1: Float,
+    val r: Float,
+    var alpha: Float,
 )
 
-private fun bokehColor(slot: Int, primary: Color, secondary: Color): Color = when (slot) {
-    0 -> primary
-    1 -> secondary
-    2 -> RainWarmAmber
-    3 -> RainWarmCream
-    4 -> RainSoftPink
-    else -> RainSoftBlue
-}
-
-private data class RainDrop(
-    var x: Float, // normalized 0..1 across width
-    var y: Float, // normalized 0..1 across height
-    var r: Float, // reference radius in logical units (1.2 .. 13.0)
-    var v: Float = 0f,
-    var go: Boolean = true,
+private data class StaticMistBead(
+    val x: Float,
+    val y: Float,
+    val r: Float,
+    val phase: Float,
+    val speed: Float,
 )
 
-private class RainWindowEngine {
-    val drops = ArrayList<RainDrop>(96)
-    private var accMs = 0f
+/**
+ * Physical raindrop simulation adapted from Aceternity UI's `UPDATE` & `MERGE` compute shaders:
+ * - Drops cling via surface friction until mass exceeds pinning threshold.
+ * - Heavy drops accelerate with stick-slip stutter, meander slightly, merge by volume (`r^3`),
+ *   and leave fading wet wiped-clear trails behind them.
+ */
+private class PhotorealRainSim(private val rMax: Float = 0.018f) {
+    val drops = ArrayList<RealRainDrop>(MAX_GPU_DROPS)
+    val trails = ArrayList<WetTrailSegment>(MAX_GPU_TRAILS)
+    val mistBeads = ArrayList<StaticMistBead>(84)
+
+    val dropData = FloatArray(MAX_GPU_DROPS * 4)
+    val trailData = FloatArray(MAX_GPU_TRAILS * 4)
+    val trailAlpha = FloatArray(MAX_GPU_TRAILS)
+
+    var dropCount = 0
+    var trailCount = 0
     private var seeded = false
-    private var totalMs = 0f
+    private var timeSec = 0f
+    private var trailAccum = 0f
+
+    private fun spawn(isInit: Boolean): RealRainDrop {
+        val r3 = Random.nextFloat()
+        var r = rMax * (0.34f + 0.56f * r3 * r3)
+        if (Random.nextFloat() > 0.72f) r += rMax * 0.36f
+        val lr = Random.nextFloat()
+        return RealRainDrop(
+            x = Random.nextFloat(),
+            y = if (isInit) Random.nextFloat() else -0.04f - Random.nextFloat() * 0.14f,
+            r = r,
+            age = if (isInit) 1f else 0f,
+            life = if (isInit) lr * 18f else 6f + 14f * lr,
+            seed = Random.nextFloat() * 100f,
+        )
+    }
 
     fun ensureSeeded() {
         if (seeded) return
         seeded = true
         drops.clear()
-        for (i in 0 until 34) {
+        trails.clear()
+        mistBeads.clear()
+        for (i in 0 until MAX_GPU_DROPS) {
+            drops.add(spawn(isInit = true))
+        }
+        for (i in 0 until 84) {
             val u = Random.nextFloat()
-            drops.add(
-                RainDrop(
+            mistBeads.add(
+                StaticMistBead(
                     x = Random.nextFloat(),
                     y = Random.nextFloat(),
-                    r = 1.5f + u * u * 8f,
+                    r = 0.0028f + u * u * 0.0062f,
+                    phase = Random.nextFloat(),
+                    speed = 0.03f + Random.nextFloat() * 0.04f,
                 ),
             )
         }
     }
 
-    fun step(rawDtMs: Float, speed: Float, heightPx: Float, unitScale: Float, rainEnabled: Boolean) {
+    fun step(rawDtSec: Float, speed: Float, aspect: Float) {
         ensureSeeded()
-        val dt = min(40f, rawDtMs) * speed.coerceIn(0.5f, 2f)
-        totalMs += dt
-        val invH = 1f / max(heightPx, 1f)
+        val dt = (rawDtSec.coerceIn(0f, 0.05f)) * speed.coerceIn(0.4f, 2.2f)
+        timeSec += dt
+        trailAccum += dt
+        val addTrail = trailAccum >= 0.08f
+        if (addTrail) trailAccum = 0f
 
-        if (rainEnabled) {
-            accMs += dt
-            if (accMs > 90f) {
-                accMs = 0f
-                if (drops.size < 90) {
-                    drops.add(
-                        RainDrop(
-                            x = Random.nextFloat(),
-                            y = Random.nextFloat(),
-                            r = 1.2f + Random.nextFloat() * 3.2f,
-                        ),
-                    )
-                }
-            }
+        // Fade existing wet trails (exponential decay matching tau ≈ 4.0s for trailLength = 0.5)
+        val fade = exp(-dt / 4.2f)
+        var ti = trails.lastIndex
+        while (ti >= 0) {
+            val seg = trails[ti]
+            seg.alpha *= fade
+            if (seg.alpha < 0.04f) trails.removeAt(ti)
+            ti--
         }
 
-        var k = drops.lastIndex
-        while (k >= 0) {
-            if (k >= drops.size) {
-                k = drops.lastIndex
-                continue
+        // Volume-conserving drop merges
+        var i = 0
+        while (i < drops.size) {
+            val a = drops[i]
+            val ga = (a.age / 0.12f).coerceIn(0f, 1f)
+            var j = i + 1
+            while (j < drops.size) {
+                val b = drops[j]
+                val gb = (b.age / 0.12f).coerceIn(0f, 1f)
+                val reach = (a.r * ga + b.r * gb) * 0.85f
+                val dx = (a.x - b.x) * aspect
+                val dy = a.y - b.y
+                if (dx * dx + dy * dy < reach * reach) {
+                    val ma = a.r * a.r * a.r
+                    val mb = b.r * b.r * b.r
+                    val m = ma + mb
+                    a.x = (a.x * ma + b.x * mb) / m
+                    a.y = (a.y * ma + b.y * mb) / m
+                    a.vx = (a.vx * ma + b.vx * mb) / m
+                    a.vy = (a.vy * ma + b.vy * mb) / m
+                    a.r = min(m.toDouble().pow(1.0 / 3.0).toFloat(), rMax * 1.75f)
+                    a.life = max(a.life, 6f)
+                    drops[j] = spawn(isInit = false)
+                }
+                j++
             }
+            i++
+        }
+
+        // Integrate pinning friction, stutter runners, meander & trail carving
+        for (k in drops.indices) {
             val d = drops[k]
-            if (d.r < 5.5f) {
-                k--
-                continue
+            val prevY = d.y
+            val pinR = rMax * 0.50f * (0.78f + 0.45f * fracHash(d.seed * 1.7f + floorInt(d.y * 12f)))
+            val excess = d.r - pinR
+            var tvx = 0f
+            var tvy = 0f
+            if (excess > 0f) {
+                val stutter = 0.28f + 0.72f * smooth01(fracHash(d.y * 19f + d.seed * 2.1f))
+                val hv = fracHash(d.seed * 0.618f + 0.123f)
+                val hr = fracHash(d.seed * 0.382f + 0.71f)
+                val runner = if (hr > 0.86f) 2.2f else 1f
+                val mul = exp(-0.9f + 1.8f * hv) * runner
+                val spd = 0.11f * (0.25f + excess / rMax * 1.6f) * (if (runner > 1f) 1f else stutter) * mul
+                val meander = (fracHash(d.y * 5.3f + d.seed) - 0.5f) * 0.38f
+                val mag = hypot(meander, 1f)
+                tvx = (meander / mag) * spd * 0.35f
+                tvy = (1f / mag) * spd
             }
-            if (Random.nextFloat() < 0.03f) d.go = !d.go
-            d.v = if (d.go) min(d.v + dt * 0.0004f * d.r, 0.012f * d.r * d.r) else d.v * 0.7f
+            val blend = 1f - exp(-dt * 6f)
+            d.vx += (tvx - d.vx) * blend
+            d.vy += (tvy - d.vy) * blend
+            d.x += (d.vx * dt) / max(aspect, 0.3f)
+            d.y += d.vy * dt
+            d.age += dt
+            val sp = hypot(d.vx, d.vy)
+            d.r *= (1f - dt * sp * 0.26f)
+            d.life -= dt * if (sp > 0.01f) 0.2f else 1f
+            if (d.life < 0f) d.r -= dt * rMax * 0.28f
 
-            val py = d.y
-            d.y += d.v * dt * 0.05f * unitScale * invH
-            d.x += sin((totalMs + d.r * 99f) * 0.003f) * 0.00042f
-
-            // Trailing micro-droplets left behind heavy sliding drops
-            if (d.v > 0.15f && Random.nextFloat() < 0.06f && drops.size < 94) {
-                val trailY = py - (d.r * 1.45f * unitScale) * invH
-                drops.add(RainDrop(x = d.x, y = trailY, r = max(1.2f, d.r * 0.28f)))
-                d.r *= 0.97f
+            if (addTrail && sp > 0.025f && d.r > rMax * 0.42f && d.y > 0f && d.y < 1f) {
+                if (trails.size >= MAX_GPU_TRAILS) trails.removeAt(0)
+                trails.add(WetTrailSegment(x = d.x, y0 = prevY - d.r * 1.1f, y1 = d.y, r = d.r * 0.82f, alpha = 0.92f))
             }
 
-            if ((d.y * heightPx) - d.r * 1.2f * unitScale > heightPx) {
-                drops.removeAt(k)
-                k--
-                continue
+            if (d.r < rMax * 0.12f || d.y > 1.08f || d.x < -0.1f || d.x > 1.1f) {
+                drops[k] = spawn(isInit = false)
             }
-
-            // Merge colliding drops
-            val dXpx = d.x
-            val dYpx = d.y
-            var j = drops.lastIndex
-            while (j >= 0) {
-                val o = drops[j]
-                if (o !== d) {
-                    val dx = (o.x - dXpx) * 320f
-                    val dy = (o.y - dYpx) * 480f
-                    val sumR = o.r + d.r
-                    if (abs(dx) < sumR && abs(dy) < sumR && hypot(dx, dy) < sumR * 0.80f) {
-                        d.r = min(13f, hypot(d.r, o.r))
-                        drops.removeAt(j)
-                        if (j < k) k--
-                    }
-                }
-                j--
-            }
-            k--
         }
+
+        // Pack flat GPU uniform arrays
+        var dc = 0
+        for (d in drops) {
+            if (dc >= MAX_GPU_DROPS) break
+            val grow = (d.age / 0.12f).coerceIn(0f, 1f)
+            val sp = hypot(d.vx, d.vy)
+            val stretch = 1f + (sp * 5.2f).coerceIn(0f, 0.65f)
+            dropData[dc * 4] = d.x
+            dropData[dc * 4 + 1] = d.y
+            dropData[dc * 4 + 2] = d.r * grow
+            dropData[dc * 4 + 3] = stretch
+            dc++
+        }
+        dropCount = dc
+
+        var tc = 0
+        for (seg in trails) {
+            if (tc >= MAX_GPU_TRAILS) break
+            trailData[tc * 4] = seg.x
+            trailData[tc * 4 + 1] = seg.y0
+            trailData[tc * 4 + 2] = seg.y1
+            trailData[tc * 4 + 3] = seg.r
+            trailAlpha[tc] = seg.alpha
+            tc++
+        }
+        trailCount = tc
     }
+
+    val elapsed: Float get() = timeSec
 }
 
+private fun fracHash(x: Float): Float {
+    val s = kotlin.math.sin(x * 12.9898f) * 43758.5453f
+    return s - kotlin.math.floor(s)
+}
+
+private fun floorInt(x: Float): Float = kotlin.math.floor(x)
+
+private fun smooth01(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** Fast 3-pass separable box blur matching `frostBlur = 26` cleanly on API 24+ CPU bitmaps. */
+private fun makeFrostedBitmap(source: Bitmap): Bitmap {
+    val tw = 96
+    val th = max(96, (source.height.toFloat() / source.width.coerceAtLeast(1) * tw).toInt()).coerceAtMost(192)
+    val scaled = Bitmap.createScaledBitmap(source, tw, th, true)
+    val srcPixels = IntArray(tw * th)
+    val tmpPixels = IntArray(tw * th)
+    scaled.getPixels(srcPixels, 0, tw, 0, 0, tw, th)
+    val radius = 5
+    repeat(3) {
+        // Horizontal pass
+        for (y in 0 until th) {
+            val row = y * tw
+            var rSum = 0; var gSum = 0; var bSum = 0
+            val count = radius * 2 + 1
+            for (k in -radius..radius) {
+                val px = srcPixels[row + k.coerceIn(0, tw - 1)]
+                rSum += (px shr 16) and 0xFF
+                gSum += (px shr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (x in 0 until tw) {
+                tmpPixels[row + x] = (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+                val outX = (x - radius).coerceIn(0, tw - 1)
+                val inX = (x + radius + 1).coerceIn(0, tw - 1)
+                val pOut = srcPixels[row + outX]
+                val pIn = srcPixels[row + inX]
+                rSum += ((pIn shr 16) and 0xFF) - ((pOut shr 16) and 0xFF)
+                gSum += ((pIn shr 8) and 0xFF) - ((pOut shr 8) and 0xFF)
+                bSum += (pIn and 0xFF) - (pOut and 0xFF)
+            }
+        }
+        // Vertical pass
+        for (x in 0 until tw) {
+            var rSum = 0; var gSum = 0; var bSum = 0
+            val count = radius * 2 + 1
+            for (k in -radius..radius) {
+                val px = tmpPixels[k.coerceIn(0, th - 1) * tw + x]
+                rSum += (px shr 16) and 0xFF
+                gSum += (px shr 8) and 0xFF
+                bSum += px and 0xFF
+            }
+            for (y in 0 until th) {
+                srcPixels[y * tw + x] = (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+                val outY = (y - radius).coerceIn(0, th - 1)
+                val inY = (y + radius + 1).coerceIn(0, th - 1)
+                val pOut = tmpPixels[outY * tw + x]
+                val pIn = tmpPixels[inY * tw + x]
+                rSum += ((pIn shr 16) and 0xFF) - ((pOut shr 16) and 0xFF)
+                gSum += ((pIn shr 8) and 0xFF) - ((pOut shr 8) and 0xFF)
+                bSum += (pIn and 0xFF) - (pOut and 0xFF)
+            }
+        }
+    }
+    scaled.setPixels(srcPixels, 0, tw, 0, 0, tw, th)
+    return scaled
+}
+
+/** Creates a realistic dark misty-night fallback glass scene when no artwork URL is present. */
+private fun makeDefaultMorningGlassBitmap(): Bitmap {
+    val w = 192
+    val h = 288
+    val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.shader = android.graphics.LinearGradient(
+        0f, 0f, 0f, h.toFloat(),
+        intArrayOf(0xFF152534.toInt(), 0xFF1C2D3D.toInt(), 0xFF0E1822.toInt(), 0xFF070C12.toInt()),
+        floatArrayOf(0f, 0.38f, 0.72f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    p.shader = android.graphics.RadialGradient(
+        w * 0.56f, h * 0.24f, w * 0.65f,
+        intArrayOf(0x558FA8B8, 0x00152534),
+        null,
+        Shader.TileMode.CLAMP,
+    )
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    return bmp
+}
+
+private data class RainBackdropBitmaps(val sharp: Bitmap, val frost: Bitmap)
+
 /**
- * Fullscreen **"Rainy window with drops"** backdrop adapted from AIMRAN Library (`LgRainWindow`).
- * Shared across Primary, Secondary, and Flagship players as well as their **Lyrics** and **Queue**
- * screens. Runs purely on Compose `Canvas` (API 24+ / Android 9 safe — no `RenderEffect` or shaders).
+ * Photorealistic **Rainy Window** frosted-glass backdrop adapted from Aceternity UI's
+ * `RaindropShader`:
+ * - Refracts the live **track album artwork** (`artUrl`) through sliding, merging water drops
+ *   and wiped-clear wet trails over frosted hazy glass (`frostBlur = 26`, `frostHaze = 0.2`,
+ *   `refraction = 1.0`, `highlight = 0.6`, `tint = (0.02, 0.03, 0.06)` @ `0.22`).
+ * - **API 33+**: Real GPU AGSL composite shader (`RaindropAgslRenderer`) with dual resting mist
+ *   layers, trail beads, dome refraction, dark rim, and 80-pow Blinn-Phong specular highlight.
+ * - **API 24–32 (Android 9 safe)**: Pure `Canvas` + `BitmapShader` sharp-refraction domes & trails.
+ * - Shared seamlessly across Player, **Lyrics**, and **Queue** screens on Primary, Secondary, & Flagship.
  */
 @Composable
 internal fun RainyWindowBackground(
     modifier: Modifier = Modifier,
-    primaryColor: Color = Color(0xFFFF4F7B),   // #ff4f7b
-    secondaryColor: Color = Color(0xFF2DD4BF), // #2dd4bf
+    artUrl: String? = null,
     speed: Float = 1f,
-    rainEnabled: Boolean = true,
+    density: Float = 0.6f,
+    dropSize: Float = 1.8f,
+    refraction: Float = 1.0f,
+    highlight: Float = 0.6f,
+    frostHaze: Float = 0.2f,
+    tintAmount: Float = 0.22f,
     running: Boolean = true,
 ) {
-    val density = LocalDensity.current
-    val unitScale = with(density) { 1.35.dp.toPx() }
-    val engine = remember { RainWindowEngine() }
-    val dropPath = remember { Path() }
-    var tick by remember { mutableLongStateOf(0L) }
-    val lastHeightPx = remember { floatArrayOf(1200f) }
+    val context = LocalContext.current
+    val rMax = (dropSize / 100f).coerceIn(0.008f, 0.032f)
+    val sim = remember(rMax) { PhotorealRainSim(rMax = rMax) }
+    val defaultPair = remember {
+        val base = makeDefaultMorningGlassBitmap()
+        RainBackdropBitmaps(sharp = base, frost = makeFrostedBitmap(base))
+    }
+    var pair by remember { mutableStateOf(defaultPair) }
 
-    LaunchedEffect(speed, rainEnabled, running) {
-        engine.ensureSeeded()
+    LaunchedEffect(artUrl) {
+        if (artUrl.isNullOrBlank()) {
+            pair = defaultPair
+            return@LaunchedEffect
+        }
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val loader = Coil.imageLoader(context)
+                val req = ImageRequest.Builder(context)
+                    .data(artUrl)
+                    .size(320, 480)
+                    .allowHardware(false)
+                    .build()
+                val result = loader.execute(req)
+                val bmp = (result as? SuccessResult)?.drawable?.let { (it as? BitmapDrawable)?.bitmap }
+                if (bmp != null && !bmp.isRecycled) {
+                    val soft = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                    RainBackdropBitmaps(sharp = soft, frost = makeFrostedBitmap(soft))
+                } else {
+                    null
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) pair = loaded
+    }
+
+    val agslRenderer = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RaindropAgslRenderer()
+        } else {
+            null
+        }
+    }
+
+    val fallbackPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val matrix = remember { Matrix() }
+    val sharpCache = remember { arrayOfNulls<BitmapShader>(1) }
+    val frostCache = remember { arrayOfNulls<BitmapShader>(1) }
+    val lastKey = remember { floatArrayOf(0f, 0f) }
+    val lastBitmaps = remember { arrayOfNulls<Bitmap>(2) }
+    var tick by remember { mutableLongStateOf(0L) }
+    val aspectRef = remember { floatArrayOf(0.5f) }
+
+    LaunchedEffect(speed, running, sim) {
+        sim.ensureSeeded()
         if (!running) {
             tick++
             return@LaunchedEffect
@@ -227,9 +439,9 @@ internal fun RainyWindowBackground(
         var prevNanos = withFrameNanos { it }
         while (true) {
             val nowNanos = withFrameNanos { it }
-            val dtMs = (nowNanos - prevNanos) / 1_000_000f
+            val dtSec = (nowNanos - prevNanos) / 1_000_000_000f
             prevNanos = nowNanos
-            engine.step(dtMs, speed, lastHeightPx[0], unitScale, rainEnabled)
+            sim.step(dtSec, speed, aspectRef[0])
             tick++
         }
     }
@@ -239,180 +451,161 @@ internal fun RainyWindowBackground(
         tick
         val w = size.width
         val h = size.height
-        lastHeightPx[0] = h.coerceAtLeast(1f)
+        if (w < 1f || h < 1f) return@Canvas
+        aspectRef[0] = w / h
 
-        // 1. Night sky base (#0a0f24 -> #1b1238 -> #2a1530)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to RainNightTop,
-                0.60f to RainNightMid,
-                1f to RainNightBottom,
-            ),
-        )
+        val curSharp = pair.sharp
+        val curFrost = pair.frost
 
-        // 2. Soft blurred bokeh city lights (18 orbs matching --sc)
-        for (orb in CityBokehOrbs) {
-            val col = bokehColor(orb.colorSlot, primaryColor, secondaryColor)
-            val radius = max(orb.rxFrac * w, orb.ryFrac * h) * 1.45f
-            val center = Offset(orb.xFrac * w, orb.yFrac * h)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0f to col.copy(alpha = orb.alpha * 0.62f),
-                    0.50f to col.copy(alpha = orb.alpha * 0.28f),
-                    1f to Color.Transparent,
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
+        // API 33+ photorealistic GPU AGSL composite path
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslRenderer?.isAvailable == true) {
+            var drew = false
+            drawIntoCanvas { canvas ->
+                drew = agslRenderer.draw(
+                    canvas = canvas.nativeCanvas,
+                    w = w,
+                    h = h,
+                    sharpBitmap = curSharp,
+                    frostBitmap = curFrost,
+                    timeSec = sim.elapsed,
+                    density = density,
+                    rMax = rMax,
+                    refraction = refraction,
+                    highlight = highlight,
+                    frostHaze = frostHaze,
+                    tintAmount = tintAmount,
+                    dropData = sim.dropData,
+                    dropCount = sim.dropCount,
+                    trailData = sim.trailData,
+                    trailAlpha = sim.trailAlpha,
+                    trailCount = sim.trailCount,
+                )
+            }
+            if (drew) return@Canvas
         }
 
-        // Subtle ambient neon sign glow in upper-left matching the original neon haze
-        val signCenter = Offset(w * 0.24f, h * 0.22f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to primaryColor.copy(alpha = 0.22f),
-                0.45f to primaryColor.copy(alpha = 0.08f),
-                1f to Color.Transparent,
-                center = signCenter,
-                radius = w * 0.42f,
-            ),
-            radius = w * 0.42f,
-            center = signCenter,
-        )
-
-        // 3. Glass surface sheen + cool blue inner vignette
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.07f),
-                0.45f to Color.Transparent,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                0f to Color.Transparent,
-                0.68f to Color.Transparent,
-                1f to Color(0x2E96B4FF),
-                center = Offset(w * 0.5f, h * 0.5f),
-                radius = hypot(w, h) * 0.58f,
-            ),
-        )
-
-        // 4. Raindrops with inverted-city tiny-lens optics, meniscus rim & specular glint
-        for (i in engine.drops.indices) {
-            val d = engine.drops[i]
-            drawRainDropLens(
-                drop = d,
-                w = w,
-                h = h,
-                unitScale = unitScale,
-                primary = primaryColor,
-                secondary = secondaryColor,
-                dropPath = dropPath,
-            )
+        // API 24–32 (Android 9 safe) photorealistic BitmapShader fallback
+        if (lastBitmaps[0] !== curSharp || lastKey[0] != w || lastKey[1] != h) {
+            val bs = BitmapShader(curSharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val s = maxOf(w / curSharp.width.coerceAtLeast(1), h / curSharp.height.coerceAtLeast(1))
+            matrix.reset()
+            matrix.setScale(s, s)
+            matrix.postTranslate((w - curSharp.width * s) * 0.5f, (h - curSharp.height * s) * 0.5f)
+            bs.setLocalMatrix(matrix)
+            sharpCache[0] = bs
+            lastBitmaps[0] = curSharp
         }
-    }
-}
-
-private fun DrawScope.drawRainDropLens(
-    drop: RainDrop,
-    w: Float,
-    h: Float,
-    unitScale: Float,
-    primary: Color,
-    secondary: Color,
-    dropPath: Path,
-) {
-    val rx = drop.r * unitScale
-    val ry = drop.r * 1.1f * unitScale
-    val cx = drop.x * w
-    val cy = drop.y * h
-    if (cy + ry < 0f || cy - ry > h || cx + rx < 0f || cx - rx > w) return
-
-    val rect = Rect(cx - rx, cy - ry, cx + rx, cy + ry)
-
-    // Drop shadow underneath teardrop
-    drawOval(
-        color = Color.Black.copy(alpha = 0.44f),
-        topLeft = Offset(rect.left, rect.top + ry * 0.09f),
-        size = Size(rect.width, rect.height),
-    )
-
-    // Inverted city color sampled from (1 - x, 1 - y) simulating rotate(180deg) lens refraction
-    val invX = 1f - drop.x
-    val invY = 1f - drop.y
-    var accR = 0.08f
-    var accG = 0.09f
-    var accB = 0.22f
-    var weightSum = 0.35f
-    for (orb in CityBokehOrbs) {
-        val dx = orb.xFrac - invX
-        val dy = orb.yFrac - invY
-        val dist2 = dx * dx + dy * dy
-        if (dist2 < 0.09f) {
-            val wt = (1f - dist2 / 0.09f) * orb.alpha * 1.6f
-            val c = bokehColor(orb.colorSlot, primary, secondary)
-            accR += c.red * wt
-            accG += c.green * wt
-            accB += c.blue * wt
-            weightSum += wt
+        if (lastBitmaps[1] !== curFrost || lastKey[0] != w || lastKey[1] != h) {
+            val bs = BitmapShader(curFrost, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val s = maxOf(w / curFrost.width.coerceAtLeast(1), h / curFrost.height.coerceAtLeast(1))
+            matrix.reset()
+            matrix.setScale(s, s)
+            matrix.postTranslate((w - curFrost.width * s) * 0.5f, (h - curFrost.height * s) * 0.5f)
+            bs.setLocalMatrix(matrix)
+            frostCache[0] = bs
+            lastBitmaps[1] = curFrost
         }
-    }
-    val refracted = Color(
-        red = (accR / weightSum * 1.45f).coerceIn(0f, 1f),
-        green = (accG / weightSum * 1.45f).coerceIn(0f, 1f),
-        blue = (accB / weightSum * 1.45f).coerceIn(0f, 1f),
-        alpha = 0.88f,
-    )
-    val refractedTop = lerp(refracted, Color(0xFFFFF0FA), 0.38f)
-    val refractedBottom = lerp(refracted, Color.Black, 0.34f)
+        lastKey[0] = w
+        lastKey[1] = h
 
-    dropPath.reset()
-    dropPath.addOval(rect)
-    clipPath(dropPath) {
-        // Inverted brightened background lens body
+        val sShader = sharpCache[0]
+        val fShader = frostCache[0]
+
+        drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            if (fShader != null) {
+                fallbackPaint.shader = fShader
+                fallbackPaint.alpha = 255
+                nc.drawRect(0f, 0f, w, h, fallbackPaint)
+            }
+            // Subtle frost haze + moody dark tint from RaindropShaderDemo
+            fallbackPaint.shader = null
+            fallbackPaint.color = android.graphics.Color.argb((frostHaze * 28f).toInt().coerceIn(0, 60), 235, 242, 248)
+            nc.drawRect(0f, 0f, w, h, fallbackPaint)
+
+            // Wiped wet trails showing sharp unblurred cover art behind
+            if (sShader != null) {
+                fallbackPaint.shader = sShader
+                fallbackPaint.strokeCap = Paint.Cap.ROUND
+                for (seg in sim.trails) {
+                    fallbackPaint.alpha = (seg.alpha * 225f).toInt().coerceIn(0, 255)
+                    fallbackPaint.strokeWidth = max(2f, seg.r * h * 1.5f)
+                    nc.drawLine(seg.x * w, seg.y0 * h, seg.x * w, seg.y1 * h, fallbackPaint)
+                }
+
+                // Resting mist droplets refracting sharp artwork
+                for (bead in sim.mistBeads) {
+                    val ph = (sim.elapsed * bead.speed + bead.phase) % 1f
+                    val life = when {
+                        ph < 0.08f -> ph / 0.08f
+                        ph > 0.65f -> (1f - ph) / 0.35f
+                        else -> 1f
+                    }
+                    if (life <= 0.05f) continue
+                    val br = bead.r * h * kotlin.math.sqrt(life)
+                    val bx = bead.x * w
+                    val by = bead.y * h
+                    fallbackPaint.shader = sShader
+                    fallbackPaint.alpha = (230 * life).toInt().coerceIn(0, 255)
+                    nc.drawCircle(bx, by, br, fallbackPaint)
+                    fallbackPaint.shader = null
+                    fallbackPaint.style = Paint.Style.STROKE
+                    fallbackPaint.strokeWidth = (br * 0.25f).coerceAtLeast(0.8f)
+                    fallbackPaint.color = android.graphics.Color.argb((95 * life).toInt(), 0, 0, 0)
+                    nc.drawCircle(bx, by, br, fallbackPaint)
+                    fallbackPaint.style = Paint.Style.FILL
+                    fallbackPaint.color = android.graphics.Color.argb((175 * life * highlight).toInt(), 255, 255, 255)
+                    nc.drawCircle(bx - br * 0.28f, by - br * 0.30f, br * 0.24f, fallbackPaint)
+                }
+
+                // Sliding, merging raindrops with dark refractive rim & specular highlight
+                for (i in 0 until sim.dropCount) {
+                    val dx = sim.dropData[i * 4] * w
+                    val dy = sim.dropData[i * 4 + 1] * h
+                    val r = sim.dropData[i * 4 + 2] * h
+                    val stretch = sim.dropData[i * 4 + 3]
+                    if (r < 1.5f) continue
+                    val ry = r * (0.95f + (stretch - 1f) * 0.45f)
+
+                    // Drop shadow
+                    fallbackPaint.shader = null
+                    fallbackPaint.style = Paint.Style.FILL
+                    fallbackPaint.color = android.graphics.Color.argb(110, 0, 0, 0)
+                    nc.drawOval(dx - r, dy - ry + r * 0.14f, dx + r, dy + ry + r * 0.14f, fallbackPaint)
+
+                    // Sharp unblurred refracted album art inside teardrop
+                    fallbackPaint.shader = sShader
+                    fallbackPaint.alpha = 255
+                    nc.drawOval(dx - r, dy - ry, dx + r, dy + ry, fallbackPaint)
+
+                    // Refractive dark rim
+                    fallbackPaint.shader = null
+                    fallbackPaint.style = Paint.Style.STROKE
+                    fallbackPaint.strokeWidth = (r * 0.22f).coerceAtLeast(1f)
+                    fallbackPaint.color = android.graphics.Color.argb(135, 0, 0, 0)
+                    nc.drawOval(dx - r, dy - ry, dx + r, dy + ry, fallbackPaint)
+
+                    // Bottom bright internal catch-light arc
+                    fallbackPaint.strokeWidth = (r * 0.16f).coerceAtLeast(0.8f)
+                    fallbackPaint.color = android.graphics.Color.argb((120 * highlight).toInt(), 255, 255, 255)
+                    nc.drawArc(dx - r * 0.8f, dy - ry * 0.8f, dx + r * 0.8f, dy + ry * 0.8f, 35f, 110f, false, fallbackPaint)
+
+                    // Top-left Blinn-Phong specular glint
+                    fallbackPaint.style = Paint.Style.FILL
+                    fallbackPaint.color = android.graphics.Color.argb((220 * highlight).toInt(), 255, 255, 255)
+                    nc.drawOval(dx - r * 0.44f, dy - ry * 0.56f, dx - r * 0.08f, dy - ry * 0.22f, fallbackPaint)
+                }
+            }
+            fallbackPaint.shader = null
+        }
+
+        // Exact RaindropShaderDemo scrim gradient (from-[#0a121a8c] via-[#0a121a59] to-[#0a121abf])
         drawRect(
             brush = Brush.verticalGradient(
-                0f to refractedBottom,
-                0.55f to refracted,
-                1f to refractedTop,
-                startY = rect.top,
-                endY = rect.bottom,
+                0f to Color(0x8C0A121A),
+                0.5f to Color(0x590A121A),
+                1f to Color(0xBF0A121A),
             ),
-            topLeft = rect.topLeft,
-            size = rect.size,
-        )
-        // Upper caustic glow inside drop
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to Color(0x73FFF0FA),
-                1f to Color.Transparent,
-                center = Offset(cx, cy - ry * 0.42f),
-                radius = rx * 0.95f,
-            ),
-            radius = rx * 0.95f,
-            center = Offset(cx, cy - ry * 0.42f),
-        )
-        // Meniscus dark top edge & bright bottom rim
-        drawOval(
-            brush = Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.56f),
-                0.42f to Color.Transparent,
-                0.70f to Color.Transparent,
-                1f to Color.White.copy(alpha = 0.52f),
-                startY = rect.top,
-                endY = rect.bottom,
-            ),
-            topLeft = rect.topLeft,
-            size = rect.size,
-            style = Stroke(width = (rx * 0.24f).coerceAtLeast(1.1f)),
-        )
-        // Crisp white specular glint at (left 22%, top 14%, width 30%, height 20%)
-        drawOval(
-            color = Color.White.copy(alpha = 0.92f),
-            topLeft = Offset(rect.left + rect.width * 0.22f, rect.top + rect.height * 0.14f),
-            size = Size(rect.width * 0.30f, rect.height * 0.20f),
         )
     }
 }

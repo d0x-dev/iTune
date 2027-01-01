@@ -861,6 +861,7 @@ fun ITuneMusicPlayer(
         when (playerBackdrop) {
             SettingsStore.PLAYER_BACKDROP_RAIN -> {
                 RainyWindowBackground(
+                    artUrl = currentArtUrl,
                     running = sp > 0.02f,
                     modifier = Modifier.fillMaxSize(),
                 )

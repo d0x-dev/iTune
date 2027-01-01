@@ -512,7 +512,7 @@ private fun CoverEditor(
                         StudioBackdropOption.AMBIENT -> Color(0xFF1E2942)
                         StudioBackdropOption.GRADIENT -> Color(0xFF28182C)
                         StudioBackdropOption.PURE_BLACK -> Color(0xFF000000)
-                        StudioBackdropOption.RAIN -> Color(0xFF0A0F24)
+                        StudioBackdropOption.RAIN -> Color(0xFF152534)
                     }
                     Box(
                         contentAlignment = Alignment.BottomStart,
