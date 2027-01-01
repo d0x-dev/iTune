@@ -113,7 +113,8 @@ fun AdaptiveNavBar(
     val haptics = rememberHaptics()
     val tabCount = 4
     val shaderOk = liquidGlassBackdrop != null && isRuntimeShaderSupported()
-    val effectiveMinimized = minimized && !isSearchActive
+    // Exact Animate UI rule: pressing/focusing the Search accessory leaves the bar minimized
+    val effectiveMinimized = minimized
 
     // Scroll-driven size & condensation springs (stiffness 300, damping 35 -> critically damped)
     val dockHeight by animateDpAsState(
@@ -126,10 +127,16 @@ fun AdaptiveNavBar(
         animationSpec = MinimizeSpringDp,
         label = "adaptiveAccessorySize",
     )
-    val outerSideInset by animateDpAsState(
-        targetValue = if (effectiveMinimized) 38.dp else 14.dp,
+    // Exact Animate UI item width: 78dp (4.875rem) expanded -> 48dp (size-12) minimized
+    val dockMaxWidth by animateDpAsState(
+        targetValue = if (effectiveMinimized) (48.dp * tabCount + 8.dp) else (78.dp * tabCount + 8.dp),
         animationSpec = MinimizeSpringDp,
-        label = "adaptiveSideInset",
+        label = "adaptiveDockWidth",
+    )
+    val containerHeight by animateDpAsState(
+        targetValue = if (effectiveMinimized) 56.dp else 70.dp,
+        animationSpec = MinimizeSpringDp,
+        label = "adaptiveContainerHeight",
     )
     val labelFold by animateFloatAsState(
         targetValue = if (!effectiveMinimized && showLabels) 1f else 0f,
@@ -172,20 +179,24 @@ fun AdaptiveNavBar(
     )
     val dockShape = RoundedCornerShape(percent = 50)
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .then(if (includeNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier)
-            .padding(bottom = 4.dp, start = outerSideInset, end = outerSideInset)
-            .height(66.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(bottom = 4.dp, start = 14.dp, end = 14.dp)
+            .height(containerHeight),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        // Main pill dock with single sliding highlight surface
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .height(dockHeight)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Main pill dock with single sliding highlight surface
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .width(dockMaxWidth)
+                    .height(dockHeight)
                 .then(
                     if (shaderOk && liquidGlassBackdrop != null) {
                         Modifier.drawBackdrop(
@@ -312,6 +323,7 @@ fun AdaptiveNavBar(
                 tint = searchIconTint,
                 modifier = Modifier.size(if (effectiveMinimized) 20.dp else 22.dp),
             )
+        }
         }
     }
 }

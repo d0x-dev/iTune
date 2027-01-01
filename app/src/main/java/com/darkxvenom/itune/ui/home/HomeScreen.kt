@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -774,17 +775,43 @@ fun HomeScreen(
         val liquidNav = !settingsState.disableBlurEffects && settingsState.liquidGlassNav && isGlassSupported()
         val navBackdrop = rememberLayerBackdrop()
         var navScrollMinimized by remember { mutableStateOf(false) }
+        val scrollAccumPx = remember { floatArrayOf(0f) }
         LaunchedEffect(currentScreen) {
+            scrollAccumPx[0] = 0f
             navScrollMinimized = false
+        }
+        LaunchedEffect(currentScreen, listState) {
+            if (currentScreen != AppScreen.HOME) return@LaunchedEffect
+            snapshotFlow {
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4
+            }.collect { atTop ->
+                if (atTop) {
+                    scrollAccumPx[0] = 0f
+                    navScrollMinimized = false
+                }
+            }
         }
         val adaptiveScrollConn = remember {
             object : NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    val dy = available.y
-                    if (dy < -6f) {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    val dy = consumed.y
+                    if (dy == 0f) return Offset.Zero
+                    // Reset accumulator when user changes scroll direction
+                    if ((dy < 0f && scrollAccumPx[0] > 0f) || (dy > 0f && scrollAccumPx[0] < 0f)) {
+                        scrollAccumPx[0] = 0f
+                    }
+                    scrollAccumPx[0] += dy
+                    // Animate UI spec: minimize once scrolled down past 6px; expand on scroll up
+                    if (scrollAccumPx[0] <= -10f) {
                         navScrollMinimized = true
-                    } else if (dy > 6f) {
+                        scrollAccumPx[0] = -10f
+                    } else if (scrollAccumPx[0] >= 10f) {
                         navScrollMinimized = false
+                        scrollAccumPx[0] = 10f
                     }
                     return Offset.Zero
                 }
@@ -1726,6 +1753,7 @@ fun HomeScreen(
                                 libraryHostController.clearAll()
                             }
                             navScrollMinimized = false
+                            scrollAccumPx[0] = 0f
                             selectedTab = tab
                             currentScreen = when (tab) {
                                 NavTab.NEW -> AppScreen.BROWSE
