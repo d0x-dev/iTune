@@ -176,6 +176,7 @@ private fun navBarStyleDisplayName(style: String): String = when (style) {
     SettingsStore.NAV_BAR_STYLE_FLOATING -> stringResource(R.string.nav_style_floating)
     SettingsStore.NAV_BAR_STYLE_GLASS -> stringResource(R.string.nav_style_glass)
     SettingsStore.NAV_BAR_STYLE_GOOEY -> stringResource(R.string.nav_style_gooey)
+    SettingsStore.NAV_BAR_STYLE_ADAPTIVE -> stringResource(R.string.nav_style_adaptive)
     SettingsStore.NAV_BAR_STYLE_COMPACT -> stringResource(R.string.nav_style_compact)
     SettingsStore.NAV_BAR_STYLE_CLASSIC -> stringResource(R.string.nav_style_classic)
     SettingsStore.NAV_BAR_STYLE_MINIMAL -> stringResource(R.string.nav_style_minimal)
@@ -187,6 +188,7 @@ private fun navBarStyleDisplayName(style: String): String = when (style) {
 private fun navBarStyleSubtitle(style: String): String = when (style) {
     SettingsStore.NAV_BAR_STYLE_GLASS -> stringResource(R.string.nav_style_glass_sub)
     SettingsStore.NAV_BAR_STYLE_GOOEY -> stringResource(R.string.nav_style_gooey_sub)
+    SettingsStore.NAV_BAR_STYLE_ADAPTIVE -> stringResource(R.string.nav_style_adaptive_sub)
     SettingsStore.NAV_BAR_STYLE_COMPACT -> stringResource(R.string.nav_style_compact_sub)
     SettingsStore.NAV_BAR_STYLE_CLASSIC -> stringResource(R.string.nav_style_classic_sub)
     SettingsStore.NAV_BAR_STYLE_MINIMAL -> stringResource(R.string.nav_style_minimal_sub)

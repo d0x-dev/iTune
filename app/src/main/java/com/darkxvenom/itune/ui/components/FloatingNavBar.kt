@@ -111,6 +111,7 @@ fun FloatingNavBar(
     blurStrengthPx: Float = 25f,
     includeNavigationBarPadding: Boolean = true,
     styleOverride: String? = null,
+    isScrolledDown: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsState()
@@ -121,6 +122,7 @@ fun FloatingNavBar(
         styleOverride == null &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GLASS &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GOOEY &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_ADAPTIVE &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MINIMAL
@@ -157,6 +159,20 @@ fun FloatingNavBar(
             selectedTab = selectedTab,
             isSearchActive = isSearchActive,
             showLabels = settingsState.navBarShowLabels,
+            onTabSelected = onTabSelected,
+            onSearchClick = onSearchClick,
+            liquidGlassBackdrop = liquidGlassBackdrop,
+            includeNavigationBarPadding = includeNavigationBarPadding,
+            modifier = modifier,
+        )
+        return
+    }
+    if (navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_ADAPTIVE) {
+        AdaptiveNavBar(
+            selectedTab = selectedTab,
+            isSearchActive = isSearchActive,
+            showLabels = settingsState.navBarShowLabels,
+            minimized = isScrolledDown,
             onTabSelected = onTabSelected,
             onSearchClick = onSearchClick,
             liquidGlassBackdrop = liquidGlassBackdrop,

@@ -199,6 +199,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -770,9 +773,27 @@ fun HomeScreen(
         // when turned off (or blur effects disabled), the old solid dark nav bar, mini player & bottom scrim render.
         val liquidNav = !settingsState.disableBlurEffects && settingsState.liquidGlassNav && isGlassSupported()
         val navBackdrop = rememberLayerBackdrop()
+        var navScrollMinimized by remember { mutableStateOf(false) }
+        LaunchedEffect(currentScreen) {
+            navScrollMinimized = false
+        }
+        val adaptiveScrollConn = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val dy = available.y
+                    if (dy < -6f) {
+                        navScrollMinimized = true
+                    } else if (dy > 6f) {
+                        navScrollMinimized = false
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .nestedScroll(adaptiveScrollConn)
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
@@ -1682,6 +1703,7 @@ fun HomeScreen(
                     FloatingNavBar(
                         liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
                         includeNavigationBarPadding = false,
+                        isScrolledDown = navScrollMinimized,
                         selectedTab = when (currentScreen) {
                             AppScreen.HOME -> selectedTab
                             AppScreen.BROWSE -> NavTab.NEW
@@ -1703,6 +1725,7 @@ fun HomeScreen(
                             if (wasLibraryRootTap) {
                                 libraryHostController.clearAll()
                             }
+                            navScrollMinimized = false
                             selectedTab = tab
                             currentScreen = when (tab) {
                                 NavTab.NEW -> AppScreen.BROWSE

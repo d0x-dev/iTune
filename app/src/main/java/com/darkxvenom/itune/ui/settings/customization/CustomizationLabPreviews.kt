@@ -1100,6 +1100,14 @@ fun NavBarLivePreview(
     val glassOn = isGlassSupported() && !settings.disableBlurEffects
     var previewTab by remember(styleKey) { mutableStateOf<NavTab?>(NavTab.HOME) }
     var searchActive by remember(styleKey) { mutableStateOf(false) }
+    var demoMinimized by remember(styleKey) { mutableStateOf(false) }
+    LaunchedEffect(styleKey) {
+        if (styleKey != SettingsStore.NAV_BAR_STYLE_ADAPTIVE) return@LaunchedEffect
+        while (true) {
+            delay(2200L)
+            demoMinimized = !demoMinimized
+        }
+    }
 
     Box(
         modifier = modifier
@@ -1160,7 +1168,9 @@ fun NavBarLivePreview(
         FloatingNavBar(
             selectedTab = previewTab,
             isSearchActive = searchActive,
+            isScrolledDown = demoMinimized,
             onTabSelected = { tab ->
+                demoMinimized = false
                 searchActive = false
                 previewTab = tab
             },

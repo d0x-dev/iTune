@@ -1458,6 +1458,7 @@
     <string name="nav_style_floating">Floating</string>
     <string name="nav_style_glass">Glass Surface</string>
     <string name="nav_style_gooey">Mercury</string>
+    <string name="nav_style_adaptive">Adaptive</string>
     <string name="nav_style_compact">Compact</string>
     <string name="nav_style_classic">Classic</string>
     <string name="nav_style_minimal">Minimal</string>
@@ -1465,6 +1466,7 @@
     <string name="nav_style_floating_sub">Floating • Liquid glass pill dock with search orb</string>
     <string name="nav_style_glass_sub">Glass Surface • Optical refracting pill with elastic lens</string>
     <string name="nav_style_gooey_sub">Mercury • Liquid metaball pill that bursts into droplets</string>
+    <string name="nav_style_adaptive_sub">Adaptive • Spring highlight that shrinks to icons on scroll</string>
     <string name="nav_style_compact_sub">Compact • Sleek pill bar with tighter height</string>
     <string name="nav_style_classic_sub">Classic • Full-width docked bottom bar</string>
     <string name="nav_style_minimal_sub">Minimal • Icon-only floating dock</string>
@@ -2151,7 +2153,7 @@
     <string name="cust_sec_lyrics">Lyrics &amp; Typography</string>
     <string name="cust_kw_lyrics">lyrics animation classic apple time synced providers font typeface</string>
     <string name="cust_sec_home_chrome">Home, Nav Bar &amp; Status Bar</string>
-    <string name="cust_kw_home_chrome">home top card portrait landscape apple nav navbar navigation bar dock glass surface mercury gooey droplet liquid blob compact classic minimal module tabs status bar hide fullscreen</string>
+    <string name="cust_kw_home_chrome">home top card portrait landscape apple nav navbar navigation bar dock glass surface mercury gooey droplet liquid blob adaptive minimize scroll compact classic minimal module tabs status bar hide fullscreen</string>
     <string name="cust_sec_gestures">Swipes &amp; Gestures</string>
     <string name="cust_kw_gestures">gesture swipe left right song row play next queue like download down close pull up</string>
     <string name="cust_slider_square">Square</string>
