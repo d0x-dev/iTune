@@ -2812,79 +2812,30 @@ fun AppleSegmentedSwitch(
     optionLabels: Map<String, String> = emptyMap(),
 ) {
     val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.76f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "appleSegmentedSwitchThumb",
-    )
-
-    BoxWithConstraints(
-        modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(16.dp),
-            )
-            .padding(2.dp),
-    ) {
-        val segmentWidth = maxWidth / options.size.coerceAtLeast(1)
-
-        // Sliding white thumb
-        Box(
-            modifier = Modifier
-                .offset(x = segmentWidth * animatedIndex)
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .shadow(
-                    elevation = 3.dp,
-                    shape = RoundedCornerShape(14.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.35f),
-                    spotColor = Color.Black.copy(alpha = 0.35f),
-                )
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            options.forEachIndexed { index, option ->
-                val isSelected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            if (option != selectedOption) {
-                                onSelect(option)
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = optionLabels[option] ?: option,
-                        style = TextStyle(
-                            fontFamily = LocalAppFontFamily.current,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            letterSpacing = (-0.2).sp,
-                        ),
-                        color = if (isSelected) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.72f),
-                    )
-                }
+    com.darkxvenom.itune.ui.components.RubberSegment(
+        items = options.map { optionLabels[it] ?: it },
+        selectedIndex = selectedIndex,
+        onSelect = { idx ->
+            options.getOrNull(idx)?.let { chosen ->
+                if (chosen != selectedOption) onSelect(chosen)
             }
-        }
-    }
+        },
+        modifier = modifier,
+        trackColor = Color.White.copy(alpha = 0.12f),
+        thumbColor = Color.White,
+        textColor = Color.White,
+        activeTextColor = Color(0xFF1C1C1E),
+        borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+        borderWidth = 0.5.dp,
+        height = 34.dp,
+        radius = 17.dp,
+        inset = 3.dp,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        activeFontWeight = FontWeight.SemiBold,
+        fontFamily = LocalAppFontFamily.current,
+        letterSpacing = (-0.2).sp,
+    )
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 

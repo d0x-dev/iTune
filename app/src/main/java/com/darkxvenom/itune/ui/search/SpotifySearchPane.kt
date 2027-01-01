@@ -74,78 +74,26 @@ import kotlinx.coroutines.launch
 
 private enum class SpFilter(val label: String) { ALL("All"), SONGS("Songs"), ARTISTS("Artists"), ALBUMS("Albums"), PLAYLISTS("Playlists"), PODCASTS("Podcasts") }
 
-/** Apple-style segmented source switch shown above recent searches: YouTube Music (default) / Spotify. */
+/** Apple-style rubber-segmented source switch shown above recent searches: YouTube Music (default) / Spotify. */
 @Composable
 fun SearchSourceSwitch(useSpotify: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val selectedIndex = if (useSpotify) 1 else 0
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "SearchSourceSwitchAnim",
+    com.darkxvenom.itune.ui.components.RubberSegment(
+        items = listOf("YouTube Music", "Spotify"),
+        selectedIndex = if (useSpotify) 1 else 0,
+        onSelect = { index -> onChange(index == 1) },
+        modifier = modifier,
+        trackColor = Color(0xFF1C1C1E),
+        thumbColor = Color.White,
+        textColor = Color.White,
+        activeTextColor = Color(0xFF18181B),
+        height = 38.dp,
+        radius = 12.dp,
+        inset = 3.dp,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        activeFontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp,
     )
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF1C1C1E))
-            .padding(2.5.dp),
-    ) {
-        val segmentWidth = maxWidth / 2
-
-        // Sliding solid white thumb covering the whole selected button
-        Box(
-            modifier = Modifier
-                .offset(x = segmentWidth * animatedIndex)
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .shadow(
-                    elevation = 2.dp,
-                    shape = RoundedCornerShape(7.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.25f),
-                    spotColor = Color.Black.copy(alpha = 0.25f),
-                )
-                .clip(RoundedCornerShape(7.dp))
-                .background(Color.White),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(false to "YouTube Music", true to "Spotify").forEachIndexed { index, (isSp, label) ->
-                val isSelected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(7.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            if (useSpotify != isSp) {
-                                onChange(isSp)
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) Color(0xFF1C1C1E) else AppleTextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        letterSpacing = (-0.2).sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

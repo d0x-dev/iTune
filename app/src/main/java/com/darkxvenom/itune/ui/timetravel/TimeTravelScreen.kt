@@ -508,39 +508,23 @@ private fun PeriodPicker(
         ListeningPeriod.ONE_YEAR to "Yearly",
         ListeningPeriod.ALL_TIME to "Lifetime",
     )
+    val selectedIndex = periods.indexOfFirst { it.first == selected }.coerceAtLeast(0)
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.10f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        periods.forEach { (period, tabName) ->
-            val active = period == selected
-            val background by animateColorAsState(
-                if (active) Color.White.copy(alpha = 0.92f) else Color.Transparent,
-                tween(160),
-                label = "periodChip",
-            )
-            Text(
-                text = tabName,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.W700,
-                color = if (active) Color.Black else Color.White.copy(alpha = 0.75f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(background)
-                    .clickable { onSelect(period) }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-            )
-        }
-    }
+    com.darkxvenom.itune.ui.components.RubberSegment(
+        items = periods.map { it.second },
+        selectedIndex = selectedIndex,
+        onSelect = { idx -> periods.getOrNull(idx)?.first?.let(onSelect) },
+        trackColor = Color(0xFF1C1C1E),
+        thumbColor = Color(0xFFFAFAFA),
+        textColor = Color(0xFFFAFAFA),
+        activeTextColor = Color(0xFF18181B),
+        height = 40.dp,
+        radius = 13.dp,
+        inset = 4.dp,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        activeFontWeight = FontWeight.Bold,
+    )
 }
 
 // ── Action Row ──────────────────────────────────────────────────────────────

@@ -683,51 +683,21 @@ internal fun MiniSegmented(
     enabled: Boolean = true,
 ) {
     val fontFamily = LocalAppFontFamily.current
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(3.dp),
-    ) {
-        val seg = maxWidth / options.size.coerceAtLeast(1)
-        val xOff by animateDpAsState(
-            targetValue = seg * selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-            label = "miniSegOffset",
-        )
-        if (selectedIndex in options.indices) {
-            Box(
-                Modifier
-                    .offset(x = xOff)
-                    .width(seg)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White),
-            )
-        }
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-            options.forEachIndexed { idx, label ->
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = enabled) { onSelect(idx) },
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (idx == selectedIndex) Color.Black else Color.White.copy(alpha = 0.82f),
-                    )
-                }
-            }
-        }
-    }
+    com.darkxvenom.itune.ui.components.RubberSegment(
+        items = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        trackColor = Color.White.copy(alpha = 0.08f),
+        thumbColor = Color.White,
+        textColor = Color.White,
+        activeTextColor = Color.Black,
+        height = 34.dp,
+        radius = 17.dp,
+        inset = 3.dp,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        activeFontWeight = FontWeight.SemiBold,
+        fontFamily = fontFamily,
+        enabled = enabled,
+    )
 }

@@ -536,57 +536,25 @@ internal fun LabSegmented(
     height: Dp = 46.dp,
 ) {
     val fontFamily = LocalAppFontFamily.current
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(height / 2))
-            .background(LabColors.Card)
-            .border(1.dp, LabColors.StageLine, RoundedCornerShape(height / 2))
-            .padding(4.dp),
-    ) {
-        val segment = maxWidth / options.size.coerceAtLeast(1)
-        val offset by animateDpAsState(
-            targetValue = segment * selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
-            label = "labSegOffset",
-        )
-        Box(
-            Modifier
-                .offset(x = offset)
-                .width(segment)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(height / 2))
-                .background(Color.White),
-        )
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-            options.forEachIndexed { index, label ->
-                val color by animateColorAsState(
-                    targetValue = if (index == selectedIndex) Color.Black else Color.White,
-                    animationSpec = tween(160),
-                    label = "labSegText",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(height / 2))
-                        .clickable(remember { MutableInteractionSource() }, null) { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.5.sp,
-                        color = color,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    com.darkxvenom.itune.ui.components.RubberSegment(
+        items = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        trackColor = LabColors.Card,
+        thumbColor = Color.White,
+        textColor = Color.White,
+        activeTextColor = Color.Black,
+        borderColor = LabColors.StageLine,
+        borderWidth = 1.dp,
+        height = height,
+        radius = height / 2,
+        inset = 4.dp,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        activeFontWeight = FontWeight.SemiBold,
+        fontFamily = fontFamily,
+    )
 }
 
 @Composable
