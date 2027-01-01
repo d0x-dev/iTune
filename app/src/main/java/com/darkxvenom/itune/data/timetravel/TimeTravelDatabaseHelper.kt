@@ -382,34 +382,63 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             }
             songCursor.close()
 
-            // 3. Top Artists
-            val topArtists = mutableListOf<TopArtistStat>()
+            // 3. Top Artists (split collaboration credits so every featured artist gets play credit)
+            data class ArtistBucket(
+                val displayName: String,
+                var artistId: String?,
+                var artworkUrl: String?,
+                var playCount: Int = 0,
+                var durationSec: Long = 0L,
+            )
+            val artistBuckets = LinkedHashMap<String, ArtistBucket>()
             val artistCursor = db.rawQuery(
                 """
-                SELECT $COL_ARTIST_NAME, $COL_ARTIST_ID, $COL_ARTWORK_URL,
-                       COUNT(*) as play_count, SUM($COL_DURATION_SEC) as total_duration
+                SELECT $COL_ARTIST_NAME, $COL_ARTIST_ID, $COL_ARTWORK_URL, $COL_DURATION_SEC
                 FROM $TABLE_PLAYBACK
                 WHERE $whereClause AND $COL_ARTIST_NAME != ''
-                GROUP BY $COL_ARTIST_NAME
-                ORDER BY play_count DESC, total_duration DESC
-                LIMIT 15
                 """.trimIndent(),
                 whereArgs
             )
-            rank = 1
             while (artistCursor.moveToNext()) {
-                topArtists.add(
-                    TopArtistStat(
-                        rank = rank++,
-                        artistName = artistCursor.getString(0),
-                        artistId = artistCursor.getString(1),
-                        artworkUrl = artistCursor.getString(2),
-                        playCount = artistCursor.getInt(3),
-                        durationSec = artistCursor.getLong(4),
-                    )
-                )
+                val rawArtist = artistCursor.getString(0).orEmpty()
+                val rawArtistId = artistCursor.getString(1)
+                val artUrl = artistCursor.getString(2)
+                val dur = artistCursor.getLong(3)
+                val names = splitArtistNames(rawArtist)
+                val isSingle = names.size == 1
+                for (name in names) {
+                    val key = name.lowercase(Locale.ROOT)
+                    val bucket = artistBuckets.getOrPut(key) {
+                        ArtistBucket(
+                            displayName = name,
+                            artistId = if (isSingle) rawArtistId else null,
+                            artworkUrl = artUrl,
+                        )
+                    }
+                    bucket.playCount += 1
+                    bucket.durationSec += dur
+                    if (bucket.artistId.isNullOrBlank() && isSingle && !rawArtistId.isNullOrBlank()) {
+                        bucket.artistId = rawArtistId
+                    }
+                    if (bucket.artworkUrl.isNullOrBlank() && !artUrl.isNullOrBlank()) {
+                        bucket.artworkUrl = artUrl
+                    }
+                }
             }
             artistCursor.close()
+            val topArtists = artistBuckets.values
+                .sortedWith(compareByDescending<ArtistBucket> { it.playCount }.thenByDescending { it.durationSec })
+                .take(15)
+                .mapIndexed { idx, bucket ->
+                    TopArtistStat(
+                        rank = idx + 1,
+                        artistName = bucket.displayName,
+                        artistId = bucket.artistId,
+                        artworkUrl = bucket.artworkUrl,
+                        playCount = bucket.playCount,
+                        durationSec = bucket.durationSec,
+                    )
+                }
 
             // 4. Top Albums
             val topAlbums = mutableListOf<TopAlbumStat>()
@@ -1304,4 +1333,22 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             Log.e(TAG, "Error bootstrapping history data", e)
         }
     }
+}
+
+internal fun splitArtistNames(raw: String): List<String> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val parts = trimmed
+        .split(Regex("""\s*(?:,|•|&|\bfeat\.\s*|\bft\.\s*|\bfeaturing\s+|\s+x\s+)\s*""", RegexOption.IGNORE_CASE))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return listOf(trimmed)
+    val seen = LinkedHashSet<String>()
+    val result = ArrayList<String>(parts.size)
+    for (p in parts) {
+        if (seen.add(p.lowercase(Locale.ROOT))) {
+            result.add(p)
+        }
+    }
+    return result
 }

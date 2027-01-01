@@ -764,7 +764,11 @@ object MusicPlayerState : Player.Listener {
         if (autoPlay) {
             appContext?.let {
                 com.darkxvenom.itune.data.library.ListeningProfileStore.recordPlay(it, safeTrack)
-                com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackStarted(it, safeTrack)
+                com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackStarted(
+                    context = it,
+                    track = safeTrack,
+                    startsPlaying = false,
+                )
             }
         }
 
@@ -2200,10 +2204,26 @@ object MusicPlayerState : Player.Listener {
     ) {
         val loopedToBeginning = newPosition.positionMs < 2_000L && oldPosition.positionMs > 5_000L
         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || loopedToBeginning) {
+            val repeatedSameTrack = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                loopedToBeginning &&
+                repeatMode == Player.REPEAT_MODE_ONE
             com.darkxvenom.itune.audio.LowPassFilterController.onPlaybackStarted(
                 newTrackId = currentTrack?.id,
                 forceRestart = loopedToBeginning && repeatMode == Player.REPEAT_MODE_ONE,
             )
+            if (repeatedSameTrack) {
+                val active = currentTrack
+                val ctx = appContext
+                if (active != null && ctx != null) {
+                    com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackCompleted()
+                    com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackStarted(
+                        context = ctx,
+                        track = active,
+                        startsPlaying = exoPlayer?.isPlaying == true || isPlaying,
+                    )
+                    com.darkxvenom.itune.data.library.ListeningProfileStore.recordPlay(ctx, active)
+                }
+            }
         }
     }
 

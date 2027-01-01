@@ -14,6 +14,7 @@ package com.darkxvenom.itune.data.timetravel
 import android.content.Context
 import android.util.Log
 import com.darkxvenom.itune.backend.MusicTrack
+import com.darkxvenom.itune.data.library.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +31,7 @@ object TimeTravelPlaybackTracker {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
+    @Volatile
     private var currentSession: ActiveSession? = null
     private var periodicFlushJob: Job? = null
 
@@ -44,11 +46,17 @@ object TimeTravelPlaybackTracker {
         var hasCommittedToDb: Boolean = false,
     )
 
-    fun onTrackStarted(context: Context, track: MusicTrack, playlistContext: String? = null) {
+    fun onTrackStarted(
+        context: Context,
+        track: MusicTrack,
+        playlistContext: String? = null,
+        startsPlaying: Boolean = true,
+    ) {
         TimeTravelRepository.ensureInit(context)
         com.darkxvenom.itune.data.wrap.WrapRepository.ensureInit(context)
         // Flush previous session if any
         flushCurrentSession(completed = false)
+        if (SettingsStore.isPauseListeningHistory()) return
 
         val nowMs = System.currentTimeMillis()
         val nowNano = System.nanoTime()
@@ -59,7 +67,7 @@ object TimeTravelPlaybackTracker {
             playlistContext = playlistContext,
             startTimeMs = nowMs,
             lastPlayStateChangeNano = nowNano,
-            isPlaying = true,
+            isPlaying = startsPlaying,
             accumulatedDurationSec = 0L,
             hasCommittedToDb = false,
         )
@@ -148,6 +156,7 @@ object TimeTravelPlaybackTracker {
     }
 
     private fun commitSessionIfQualified(session: ActiveSession, completed: Boolean) {
+        if (SettingsStore.isPauseListeningHistory()) return
         // Only record if listened for at least MIN_QUALIFYING_SECONDS or completed a short track
         if (session.accumulatedDurationSec < MIN_QUALIFYING_SECONDS && !completed) {
             return

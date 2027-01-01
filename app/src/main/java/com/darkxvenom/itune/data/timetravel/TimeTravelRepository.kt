@@ -20,11 +20,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 object TimeTravelRepository {
 
     private const val TAG = "TimeTravelRepo"
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val writeMutex = Mutex()
 
     private var dbHelper: TimeTravelDatabaseHelper? = null
 
@@ -78,7 +81,9 @@ object TimeTravelRepository {
         val helper = dbHelper ?: return
         scope.launch {
             try {
-                helper.insertOrUpdatePlaybackSession(record)
+                writeMutex.withLock {
+                    helper.insertOrUpdatePlaybackSession(record)
+                }
                 // If the record falls within the currently selected period, refresh stats
                 val startTime = _selectedPeriod.value.getStartTimeMs()
                 if (record.timestamp >= startTime) {
