@@ -278,8 +278,10 @@ object SettingsStore {
     const val SWITCH_STYLE_APPLE = "Apple"
     const val SWITCH_STYLE_DYNAMIC = "Dynamic"
     const val SWITCH_STYLE_ASYNC_RING = "AsyncRing"
+    const val SWITCH_STYLE_ELASTIC_IOS = "ElasticIos"
 
     fun normalizeSwitchStyle(value: String): String = when {
+        value.contains("elastic", ignoreCase = true) || value.contains("ios", ignoreCase = true) -> SWITCH_STYLE_ELASTIC_IOS
         value.contains("async", ignoreCase = true) || value.contains("ring", ignoreCase = true) -> SWITCH_STYLE_ASYNC_RING
         value.contains("dynamic", ignoreCase = true) || value.contains("text", ignoreCase = true) -> SWITCH_STYLE_DYNAMIC
         else -> SWITCH_STYLE_APPLE
@@ -287,6 +289,7 @@ object SettingsStore {
 
     @StringRes
     fun switchStyleLabelRes(style: String): Int = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_ELASTIC_IOS -> R.string.switch_style_elastic_ios_label
         SWITCH_STYLE_ASYNC_RING -> R.string.switch_style_async_ring_label
         SWITCH_STYLE_DYNAMIC -> R.string.switch_style_dynamic_label
         else -> R.string.switch_style_apple_label
@@ -294,12 +297,14 @@ object SettingsStore {
 
     @StringRes
     fun switchStyleSummaryRes(style: String): Int = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_ELASTIC_IOS -> R.string.switch_style_elastic_ios_summary
         SWITCH_STYLE_ASYNC_RING -> R.string.switch_style_async_ring_summary
         SWITCH_STYLE_DYNAMIC -> R.string.switch_style_dynamic_summary
         else -> R.string.switch_style_apple_summary
     }
 
     fun switchStyleLabel(style: String): String = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_ELASTIC_IOS -> "Elastic iOS"
         SWITCH_STYLE_ASYNC_RING -> "Async Ring"
         SWITCH_STYLE_DYNAMIC -> "Dynamic On/Off"
         else -> "Apple Styled"
@@ -309,6 +314,7 @@ object SettingsStore {
         context.getString(switchStyleLabelRes(style))
 
     fun switchStyleSummary(style: String): String = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_ELASTIC_IOS -> "Apple blue toggle with stretchy elastic knob on press"
         SWITCH_STYLE_ASYNC_RING -> "Dark pill with spinning lime-cyan ring and check confirmation"
         SWITCH_STYLE_DYNAMIC -> "Sliding capsule thumb with crisp On / Off text"
         else -> "Classic Apple-styled green toggle switch"
