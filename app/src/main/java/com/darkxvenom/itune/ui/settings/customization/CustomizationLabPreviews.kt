@@ -267,7 +267,15 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
         }
         SettingsStore.PLAYER_STYLE_SECONDARY -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().background(Color(0xFF202026)).padding(top = 10.dp),
+            modifier = Modifier.fillMaxSize().background(
+                when (settings.playerType) {
+                    SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+                    SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
+                    SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
+                    SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
+                    else -> Brush.verticalGradient(listOf(Color(0xFF202026), Color(0xFF202026)))
+                },
+            ).padding(top = 10.dp),
         ) {
             Box(Modifier.size(64.dp).clip(RoundedCornerShape(corner)).background(artBrush))
             Spacer(Modifier.height(8.dp))
@@ -279,6 +287,8 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
             val backdropBrush = when (settings.flagshipBackdrop) {
                 SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color(0xFF0A0A0D), Color(0xFF0A0A0D)))
                 SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
+                SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
+                SettingsStore.PLAYER_BACKDROP_DYNAMIC -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.48f), Color(0xFF16161C)))
                 else -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
             }
             Column(
@@ -290,7 +300,7 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
                         Modifier.fillMaxWidth().height(84.dp).background(artBrush)
                     } else {
                         Modifier.padding(top = 12.dp, start = 20.dp, end = 20.dp).fillMaxWidth().height(68.dp)
-                            .clip(RoundedCornerShape(10.dp)).background(artBrush)
+                            .clip(RoundedCornerShape(corner)).background(artBrush)
                     },
                 )
                 Spacer(Modifier.height(6.dp))
@@ -352,7 +362,17 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
                 }
             }
         }
-        else -> Column(Modifier.fillMaxSize().background(VisualFrameFill)) {
+        else -> Column(
+            Modifier.fillMaxSize().background(
+                when (settings.playerType) {
+                    SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+                    SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
+                    SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
+                    SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
+                    else -> Brush.verticalGradient(listOf(VisualFrameFill, VisualFrameFill))
+                },
+            ),
+        ) {
             Box(
                 modifier = if (settings.fullScreenCoverArt) {
                     Modifier.fillMaxWidth().height(90.dp).background(artBrush)

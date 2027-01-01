@@ -389,43 +389,36 @@ private fun CustomSectionBody(
                     color = LabColors.Secondary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                 )
-                if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
-                    val backdropChoices = listOf(
-                        SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
-                        SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
-                        SettingsStore.FLAGSHIP_BACKDROP_BLACK,
-                    )
-                    MiniSegmented(
-                        options = listOf(
-                            stringResource(R.string.cust_opt_ambient),
-                            stringResource(R.string.cust_opt_gradient),
-                            stringResource(R.string.cust_opt_black),
-                        ),
-                        selectedIndex = backdropChoices.indexOf(settings.flagshipBackdrop).coerceAtLeast(0),
-                        onSelect = { idx ->
-                            SettingsStore.setString(
-                                context,
-                                SettingsStore.KEY_FLAGSHIP_BACKDROP,
-                                backdropChoices.getOrElse(idx) { SettingsStore.FLAGSHIP_BACKDROP_AMBIENT },
-                            )
-                        },
-                    )
-                } else {
-                    MiniSegmented(
-                        options = listOf(
-                            stringResource(R.string.player_type_dynamic),
-                            stringResource(R.string.player_type_static),
-                        ),
-                        selectedIndex = if (settings.playerType == "Static") 1 else 0,
-                        onSelect = { idx ->
-                            SettingsStore.setString(
-                                context,
-                                SettingsStore.KEY_PLAYER_TYPE,
-                                if (idx == 1) "Static" else "Dynamic",
-                            )
-                        },
-                    )
+                val isFlagshipPreview = settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
+                val activeBackdrop = if (isFlagshipPreview) settings.flagshipBackdrop else settings.playerType
+                val setBackdrop: (String) -> Unit = { chosen ->
+                    val key = if (isFlagshipPreview) SettingsStore.KEY_FLAGSHIP_BACKDROP else SettingsStore.KEY_PLAYER_TYPE
+                    SettingsStore.setString(context, key, chosen)
                 }
+                val topRow = listOf(SettingsStore.PLAYER_BACKDROP_DYNAMIC, SettingsStore.PLAYER_BACKDROP_STATIC)
+                MiniSegmented(
+                    options = listOf(
+                        stringResource(R.string.player_type_dynamic),
+                        stringResource(R.string.player_type_static),
+                    ),
+                    selectedIndex = topRow.indexOf(activeBackdrop),
+                    onSelect = { idx -> setBackdrop(topRow[idx]) },
+                )
+                Spacer(Modifier.height(6.dp))
+                val bottomRow = listOf(
+                    SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                    SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+                    SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                )
+                MiniSegmented(
+                    options = listOf(
+                        stringResource(R.string.cust_opt_ambient),
+                        stringResource(R.string.cust_opt_gradient),
+                        stringResource(R.string.cust_opt_black),
+                    ),
+                    selectedIndex = bottomRow.indexOf(activeBackdrop),
+                    onSelect = { idx -> setBackdrop(bottomRow[idx]) },
+                )
                 Spacer(Modifier.height(8.dp))
                 MiniPillSwitchRow(
                     title = stringResource(R.string.cust_full_cover_art),

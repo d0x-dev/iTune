@@ -503,7 +503,8 @@ fun FlagshipPreviewCard(
     val durationMs = rememberDurationMs()
     val pos = livePosition.positionMs()
     val frac = (pos.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    val isDynamic = !settings.playerType.equals("Static", ignoreCase = true)
+    val backdropMode = settings.playerType
+    val isDynamic = backdropMode != SettingsStore.PLAYER_BACKDROP_STATIC && backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK
     val accent = if (settings.playerDynamicColoring) palette.accent else Color(0xFF4E5B70)
     val corner = settings.coverCornerRadius.coerceIn(0, 36).dp
     val fullScreenArt = settings.fullScreenCoverArt && !secondary
@@ -520,14 +521,32 @@ fun FlagshipPreviewCard(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (isDynamic) Color(0xFF0E0E13) else Color(0xFF09090B))
+            .background(
+                when (backdropMode) {
+                    SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Color.Black
+                    SettingsStore.PLAYER_BACKDROP_STATIC -> Color(0xFF09090B)
+                    else -> Color(0xFF0E0E13)
+                },
+            )
             .graphicsLayer(),
     ) {
-        if (isDynamic) {
+        if (backdropMode == SettingsStore.PLAYER_BACKDROP_STATIC) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF2B2340), Color(0xFF151929), Color(0xFF2A1926)),
+                    ),
+                )
+            }
+        } else if (isDynamic) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
                     Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.68f), accent.copy(alpha = 0.24f), Color(0xFF0A0A0D)),
+                        when (backdropMode) {
+                            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> listOf(accent.copy(alpha = 0.78f), Color(0xFF1A1724), Color(0xFF0F1016))
+                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> listOf(accent.copy(alpha = 0.56f), Color(0xFF141418))
+                            else -> listOf(accent.copy(alpha = 0.68f), accent.copy(alpha = 0.24f), Color(0xFF0A0A0D))
+                        },
                     ),
                 )
             }
@@ -1330,11 +1349,15 @@ private fun PlayerStyleCustomizeSheet(
                                         SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
                                         SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
                                         SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                                        SettingsStore.PLAYER_BACKDROP_DYNAMIC,
+                                        SettingsStore.PLAYER_BACKDROP_STATIC,
                                     ),
                                     displayOf = {
                                         when (it) {
                                             SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
                                             SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
+                                            SettingsStore.PLAYER_BACKDROP_DYNAMIC -> context.getString(R.string.player_type_dynamic)
+                                            SettingsStore.PLAYER_BACKDROP_STATIC -> context.getString(R.string.player_type_static)
                                             else -> context.getString(R.string.player_opt_backdrop_black)
                                         }
                                     },
@@ -1778,11 +1801,16 @@ private fun PlayerStyleCustomizeSheet(
                 else -> {
                     CustomizeGroupedCard(title = stringResource(R.string.player_layout_hdr)) {
                         CustomizeChipsRow(
-                            label = stringResource(R.string.player_mode_lbl),
-                            options = listOf("Dynamic", "Static"),
+                            label = stringResource(R.string.player_background_lbl),
+                            options = SettingsStore.ALL_PLAYER_BACKDROPS,
                             displayOf = {
-                                if (it == "Dynamic") context.getString(R.string.player_type_dynamic)
-                                else context.getString(R.string.player_type_static)
+                                when (it) {
+                                    SettingsStore.PLAYER_BACKDROP_DYNAMIC -> context.getString(R.string.player_type_dynamic)
+                                    SettingsStore.PLAYER_BACKDROP_STATIC -> context.getString(R.string.player_type_static)
+                                    SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
+                                    SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
+                                    else -> context.getString(R.string.player_opt_backdrop_black)
+                                }
                             },
                             selected = state.playerType,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_PLAYER_TYPE, it) },

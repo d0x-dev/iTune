@@ -697,14 +697,16 @@ internal fun MiniSegmented(
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
             label = "miniSegOffset",
         )
-        Box(
-            Modifier
-                .offset(x = xOff)
-                .width(seg)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White),
-        )
+        if (selectedIndex in options.indices) {
+            Box(
+                Modifier
+                    .offset(x = xOff)
+                    .width(seg)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White),
+            )
+        }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEachIndexed { idx, label ->
                 Box(

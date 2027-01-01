@@ -458,9 +458,18 @@ object SettingsStore {
     const val KEY_IPOD_TALL_SCREEN = "ipod_tall_screen"
     const val KEY_POSTER_VISUALIZER = "poster_visualizer"
     const val KEY_FLAGSHIP_BACKDROP = "flagship_backdrop"
+    const val PLAYER_BACKDROP_DYNAMIC = "Dynamic"
+    const val PLAYER_BACKDROP_STATIC = "Static"
     const val FLAGSHIP_BACKDROP_AMBIENT = "Ambient"
     const val FLAGSHIP_BACKDROP_GRADIENT = "Gradient"
     const val FLAGSHIP_BACKDROP_BLACK = "Pure Black"
+    val ALL_PLAYER_BACKDROPS: List<String> = listOf(
+        PLAYER_BACKDROP_DYNAMIC,
+        PLAYER_BACKDROP_STATIC,
+        FLAGSHIP_BACKDROP_AMBIENT,
+        FLAGSHIP_BACKDROP_GRADIENT,
+        FLAGSHIP_BACKDROP_BLACK,
+    )
     const val KEY_FLAGSHIP_COVER_STYLE = "flagship_cover_style"
     const val FLAGSHIP_COVER_EDGE = "Edge to Edge"
     const val FLAGSHIP_COVER_SQUARED = "Squared"
@@ -777,6 +786,7 @@ object SettingsStore {
             KEY_STANDBY_NIGHT_TINT -> normalizeStandbyNightTint(trimmed)
             KEY_IPOD_THEME -> normalizeIpodTheme(trimmed)
             KEY_IPOD_WHEEL_COLOR -> normalizeIpodWheelColor(trimmed)
+            KEY_PLAYER_TYPE -> normalizePlayerBackdrop(trimmed, fallback = PLAYER_BACKDROP_DYNAMIC)
             KEY_FLAGSHIP_BACKDROP -> normalizeFlagshipBackdrop(trimmed)
             KEY_FLAGSHIP_COVER_STYLE -> normalizeFlagshipCoverStyle(trimmed)
             KEY_FLAGSHIP_TRANSPORT -> normalizeFlagshipTransport(trimmed)
@@ -790,7 +800,7 @@ object SettingsStore {
             (key == KEY_CONTENT_COUNTRY && normalized != cur.contentCountry)
         _state.value = when (key) {
             KEY_DISPLAY_NAME -> cur.copy(displayName = normalized)
-            KEY_PLAYER_TYPE -> cur.copy(playerType = if (normalized.equals("Static", ignoreCase = true)) "Static" else "Dynamic")
+            KEY_PLAYER_TYPE -> cur.copy(playerType = normalized)
             KEY_SWITCH_STYLE -> cur.copy(switchStyle = normalized)
             KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalized)
             KEY_ACTIVE_MODULE_SKIN_ID -> cur.copy(activeModuleSkinId = normalized)
@@ -1006,7 +1016,7 @@ object SettingsStore {
 
     fun setPlayerType(context: Context, type: String) {
         ensureInit(context)
-        val valid = if (type.equals("Static", ignoreCase = true)) "Static" else "Dynamic"
+        val valid = normalizePlayerBackdrop(type, fallback = PLAYER_BACKDROP_DYNAMIC)
         prefs?.edit()?.putString(KEY_PLAYER_TYPE, valid)?.apply()
         _state.value = _state.value.copy(playerType = valid)
     }
@@ -1082,11 +1092,17 @@ object SettingsStore {
         else -> IPOD_WHEEL_MATCH
     }
 
-    private fun normalizeFlagshipBackdrop(value: String): String = when {
+    fun normalizePlayerBackdrop(value: String, fallback: String = PLAYER_BACKDROP_DYNAMIC): String = when {
+        value.equals(PLAYER_BACKDROP_DYNAMIC, ignoreCase = true) -> PLAYER_BACKDROP_DYNAMIC
+        value.equals(PLAYER_BACKDROP_STATIC, ignoreCase = true) -> PLAYER_BACKDROP_STATIC
+        value.equals(FLAGSHIP_BACKDROP_AMBIENT, ignoreCase = true) -> FLAGSHIP_BACKDROP_AMBIENT
         value.equals(FLAGSHIP_BACKDROP_GRADIENT, ignoreCase = true) -> FLAGSHIP_BACKDROP_GRADIENT
         value.equals(FLAGSHIP_BACKDROP_BLACK, ignoreCase = true) -> FLAGSHIP_BACKDROP_BLACK
-        else -> FLAGSHIP_BACKDROP_AMBIENT
+        else -> fallback
     }
+
+    private fun normalizeFlagshipBackdrop(value: String): String =
+        normalizePlayerBackdrop(value, fallback = FLAGSHIP_BACKDROP_AMBIENT)
 
     private fun normalizeFlagshipCoverStyle(value: String): String = when {
         value.equals(FLAGSHIP_COVER_SQUARED, ignoreCase = true) -> FLAGSHIP_COVER_SQUARED
@@ -1262,7 +1278,7 @@ object SettingsStore {
             prioritizeSpotifyCanvas = p.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false),
             showSyncedLyricsOverCanvas = p.getBoolean(KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS, true),
             timeSyncedLyrics = p.getBoolean(KEY_TIME_SYNCED_LYRICS, true),
-            playerType = p.getString(KEY_PLAYER_TYPE, "Dynamic") ?: "Dynamic",
+            playerType = normalizePlayerBackdrop(p.getString(KEY_PLAYER_TYPE, PLAYER_BACKDROP_DYNAMIC) ?: PLAYER_BACKDROP_DYNAMIC, fallback = PLAYER_BACKDROP_DYNAMIC),
             playerStyle = normalizePlayerStyle(p.getString(KEY_PLAYER_STYLE, PLAYER_STYLE_PRIMARY) ?: PLAYER_STYLE_PRIMARY),
             lyricsAnimationStyle = normalizeLyricsAnimationStyle(p.getString(KEY_LYRICS_ANIMATION_STYLE, LYRICS_ANIM_CLASSIC) ?: LYRICS_ANIM_CLASSIC),
             standbyClockFace = normalizeStandbyClockFace(p.getString(KEY_STANDBY_CLOCK_FACE, STANDBY_CLOCK_BIG) ?: STANDBY_CLOCK_BIG),

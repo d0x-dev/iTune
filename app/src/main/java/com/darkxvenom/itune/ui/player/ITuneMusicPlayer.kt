@@ -512,7 +512,7 @@ fun ITuneMusicPlayer(
 
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val translationsBySong by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
-    val isStaticPlayer = settingsState.playerType == "Static"
+    val playerBackdrop = settingsState.playerType
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
     val requestedModuleStyle = com.darkxvenom.itune.ui.player.styles.isModuleStyleId(settingsState.playerStyle)
     val activeModuleStyle = if (requestedModuleStyle) {
@@ -851,82 +851,58 @@ fun ITuneMusicPlayer(
                     alpha = maxOf(baseCollapseAlpha, panelProgress).coerceIn(0f, 1f)
                 }
         ) {
-        // ── 1. Fullscreen Ambient Blurred Artwork Layer / Static Mesh Layer ──
+        // ── 1. Fullscreen Backdrop Layer (supports Dynamic, Static, Ambient, Gradient, Pure Black) ──
         val blurScale by animateFloatAsState(
             targetValue = lerpFloat(1.34f, 1.47f, headerMorph),
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 92f),
             label = "blurScale"
         )
 
-        if (isStaticPlayer) {
-            PlayerStaticMeshBackground(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = blurScale
-                        scaleY = blurScale
-                        alpha = 0.96f
-                    }
-            )
-
-            // When lyrics or queue opens in Static mode, apply a darker blur overlay without crushing the colors
-            if (panelProgress > 0.001f) {
-                Box(
+        when (playerBackdrop) {
+            SettingsStore.PLAYER_BACKDROP_STATIC -> {
+                PlayerStaticMeshBackground(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = panelProgress
+                            scaleX = blurScale
+                            scaleY = blurScale
+                            alpha = 0.96f
                         }
-                        .background(Color.Black.copy(alpha = 0.38f))
                 )
-            }
-        } else {
-            // Keep the desktop lyrics ambient colors visible while artwork is loading
-            // or unavailable, then layer the blurred cover over them when it resolves.
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val ambientRadius = maxOf(size.width, size.height)
-                drawRect(Color(0xFF29262E))
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF48435D), Color(0xFF29262E)),
-                        center = Offset(size.width * 0.80f, size.height * 0.20f),
-                        radius = ambientRadius * 0.95f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF7D494F), Color.Transparent),
-                        center = Offset(size.width * 0.20f, size.height * 0.80f),
-                        radius = ambientRadius * 0.70f,
-                    ),
-                )
-            }
-
-            Crossfade(
-                targetState = currentArtUrl,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-                label = "ambientBlurCrossfade",
-                modifier = Modifier.fillMaxSize()
-            ) { artUrl ->
-                if (!artUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(artUrl)
-                            .size(Size(128, 128))
-                            .crossfade(false)
-                            .build(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                if (panelProgress > 0.001f) {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(24.dp)
-                            .graphicsLayer {
-                                scaleX = blurScale
-                                scaleY = blurScale
-                                alpha = 0.95f
-                            }
+                            .graphicsLayer { alpha = panelProgress }
+                            .background(Color.Black.copy(alpha = 0.38f))
                     )
                 }
+            }
+            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+            SettingsStore.FLAGSHIP_BACKDROP_BLACK -> {
+                val flagshipAmbient = com.darkxvenom.itune.ui.player.flagship.rememberFlagshipAmbientColors()
+                if (playerBackdrop != SettingsStore.FLAGSHIP_BACKDROP_BLACK) {
+                    com.darkxvenom.itune.ui.player.flagship.FollowArtworkAmbient(flagshipAmbient, currentArtUrl)
+                }
+                val flagshipClock = com.darkxvenom.itune.ui.player.flagship.rememberFlagshipAmbientClock(
+                    running = !isFlagshipStyle && sp > 0.02f && playerBackdrop == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                )
+                com.darkxvenom.itune.ui.player.flagship.FlagshipSheetBackdrop(
+                    backdropMode = playerBackdrop,
+                    url = currentArtUrl,
+                    colors = flagshipAmbient,
+                    time = flagshipClock,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                PlayerDynamicArtworkBackground(
+                    artUrl = currentArtUrl,
+                    blurScale = blurScale,
+                    alpha = 0.95f,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
 
@@ -3657,53 +3633,5 @@ private fun BottomPanelToggleButton(
             modifier = Modifier.size(iconSize)
         )
     }
-}
-
-/**
- * Continuous ambient mesh background for the Player matching the Welcome screen's
- * 7-keyframe ambient lighting cycle, smoothly animated at 60/120 FPS without
- * hardware RenderEffect stalls.
- */
-@Composable
-private fun PlayerStaticMeshBackground(
-    modifier: Modifier = Modifier,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "playerMeshLoop")
-    val colorProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 35_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "playerAmbientCycle",
-    )
-    val orbitPhaseA by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 15_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "playerDriftA",
-    )
-    val orbitPhaseB by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 21_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "playerDriftB",
-    )
-
-    val ambient = sampleWelcomeAmbientFrame(colorProgress)
-
-    WelcomeMeshBackground(
-        ambient = ambient,
-        orbitPhaseA = orbitPhaseA,
-        orbitPhaseB = orbitPhaseB,
-        modifier = modifier.fillMaxSize(),
-    )
 }
 

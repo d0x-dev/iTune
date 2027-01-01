@@ -149,6 +149,7 @@ internal fun FlagshipSheetBackdrop(
     url: String?,
     colors: FlagshipAmbientColors,
     time: () -> Float,
+    blurScale: Float = 1.0f,
     modifier: Modifier = Modifier,
 ) {
     when (backdropMode) {
@@ -157,6 +158,19 @@ internal fun FlagshipSheetBackdrop(
         }
         SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> {
             FlagshipCoverGradientBackdrop(url = url, fallbackColors = colors, modifier = modifier)
+        }
+        SettingsStore.PLAYER_BACKDROP_DYNAMIC -> {
+            com.darkxvenom.itune.ui.player.PlayerDynamicArtworkBackground(
+                artUrl = url,
+                blurScale = blurScale.coerceAtLeast(1.24f),
+                alpha = 0.95f,
+                modifier = modifier,
+            )
+        }
+        SettingsStore.PLAYER_BACKDROP_STATIC -> {
+            com.darkxvenom.itune.ui.player.PlayerStaticMeshBackground(
+                modifier = modifier.fillMaxSize(),
+            )
         }
         else -> {
             FlagshipAmbientBackdrop(colors = colors, time = time, modifier = modifier)

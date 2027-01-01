@@ -4114,8 +4114,11 @@ private fun buildSettingsSections(
         SettingsStore.NAV_BAR_STYLE_MODULE to context.getString(R.string.nav_style_module),
     )
     val playerTypeLabels = mapOf(
-        "Dynamic" to context.getString(R.string.player_type_dynamic),
-        "Static" to context.getString(R.string.player_type_static),
+        SettingsStore.PLAYER_BACKDROP_DYNAMIC to context.getString(R.string.player_type_dynamic),
+        SettingsStore.PLAYER_BACKDROP_STATIC to context.getString(R.string.player_type_static),
+        SettingsStore.FLAGSHIP_BACKDROP_AMBIENT to context.getString(R.string.player_opt_backdrop_ambient),
+        SettingsStore.FLAGSHIP_BACKDROP_GRADIENT to context.getString(R.string.player_opt_backdrop_gradient),
+        SettingsStore.FLAGSHIP_BACKDROP_BLACK to context.getString(R.string.player_opt_backdrop_black),
     )
     val playerStyleLabelMap = mapOf(
         SettingsStore.PLAYER_STYLE_PRIMARY to context.getString(R.string.player_style_primary),
@@ -4795,22 +4798,43 @@ private fun buildSettingsSections(
                 checked = state.canvasOverCellular,
                 onToggle = { onToggleBool(SettingsStore.KEY_CANVAS_OVER_CELLULAR, it) },
             ),
-            SettingsEntry.SegmentedToggle(
-                id = "player_type",
-                title = context.getString(R.string.settings_player_type),
-                subtitle = context.getString(
-                    if (state.playerType == "Static") R.string.settings_player_type_static_sub else R.string.settings_player_type_dynamic_sub,
-                ),
-                iconRes = R.drawable.ic_settings_liquid_glass,
-                keywords = listOf(
-                    "player", "type", "dynamic", "static", "background", "mesh", "blur",
-                    "artwork", "welcome", "ambient", "switch", "style"
-                ),
-                options = listOf("Dynamic", "Static"),
-                optionLabels = playerTypeLabels,
-                selectedOption = state.playerType,
-                onSelect = { onSelectString(SettingsStore.KEY_PLAYER_TYPE, it) },
-            ),
+            run {
+                val activeBackdrop = if (state.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                    state.flagshipBackdrop
+                } else {
+                    state.playerType
+                }
+                SettingsEntry.Picker(
+                    id = "player_type",
+                    title = context.getString(R.string.settings_player_type),
+                    subtitle = when (activeBackdrop) {
+                        SettingsStore.PLAYER_BACKDROP_STATIC -> context.getString(R.string.settings_player_type_static_sub)
+                        SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
+                        SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
+                        SettingsStore.FLAGSHIP_BACKDROP_BLACK -> context.getString(R.string.player_opt_backdrop_black)
+                        else -> context.getString(R.string.settings_player_type_dynamic_sub)
+                    },
+                    iconRes = R.drawable.ic_settings_liquid_glass,
+                    keywords = listOf(
+                        "player", "type", "dynamic", "static", "background", "mesh", "blur",
+                        "artwork", "welcome", "ambient", "gradient", "black", "flagship", "switch", "style"
+                    ),
+                    currentValue = activeBackdrop,
+                    displayValue = playerTypeLabels[activeBackdrop] ?: activeBackdrop,
+                    description = context.getString(R.string.settings_player_style_picker_desc),
+                    options = listOf(
+                        SettingsOptionChoice(context.getString(R.string.player_type_dynamic), context.getString(R.string.settings_player_type_dynamic_sub), value = SettingsStore.PLAYER_BACKDROP_DYNAMIC),
+                        SettingsOptionChoice(context.getString(R.string.player_type_static), context.getString(R.string.settings_player_type_static_sub), value = SettingsStore.PLAYER_BACKDROP_STATIC),
+                        SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_ambient), context.getString(R.string.player_opt_backdrop_ambient), value = SettingsStore.FLAGSHIP_BACKDROP_AMBIENT),
+                        SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_gradient), context.getString(R.string.player_opt_backdrop_gradient), value = SettingsStore.FLAGSHIP_BACKDROP_GRADIENT),
+                        SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_black), context.getString(R.string.player_opt_backdrop_black), value = SettingsStore.FLAGSHIP_BACKDROP_BLACK),
+                    ),
+                    onSelect = { chosen ->
+                        onSelectString(SettingsStore.KEY_PLAYER_TYPE, chosen)
+                        onSelectString(SettingsStore.KEY_FLAGSHIP_BACKDROP, chosen)
+                    },
+                )
+            },
             SettingsEntry.Picker(
                 id = "player_style",
                 title = context.getString(R.string.settings_player_style),
@@ -4868,13 +4892,16 @@ private fun buildSettingsSections(
                 checked = state.fullScreenCoverArt,
                 onToggle = { onToggleBool(SettingsStore.KEY_FULL_SCREEN_COVER_ART, it) },
             ),
-            if (!state.fullScreenCoverArt) {
+            if (!state.fullScreenCoverArt ||
+                (state.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP &&
+                    state.flagshipCoverStyle == SettingsStore.FLAGSHIP_COVER_SQUARED)
+            ) {
                 SettingsEntry.Action(
                     id = "cover_corner_radius",
                     title = context.getString(R.string.settings_corner_length),
                     subtitle = context.getString(R.string.settings_adjust_corner_radius_of_square_album_artwork),
                     iconRes = R.drawable.ic_lib_albums,
-                    keywords = listOf("corner", "length", "radius", "square", "edge", "cover", "art"),
+                    keywords = listOf("corner", "length", "radius", "square", "edge", "cover", "art", "flagship"),
                     trailingValue = context.getString(R.string.settings_corner_radius_value, state.coverCornerRadius),
                     onAction = onOpenCornerLength,
                 )

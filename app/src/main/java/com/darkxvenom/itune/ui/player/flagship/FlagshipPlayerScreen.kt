@@ -232,6 +232,7 @@ fun FlagshipPlayerScreen(
     val carousel = rememberFlagshipSongCarousel()
 
     val edgeToEdge = settingsState.flagshipCoverStyle != SettingsStore.FLAGSHIP_COVER_SQUARED
+    val squaredCornerRadius = settingsState.coverCornerRadius.dp.coerceAtLeast(0.dp)
     val backdropMode = settingsState.flagshipBackdrop
     val transportMode = settingsState.flagshipTransportLayout
     val barMode = settingsState.flagshipBarStyle
@@ -575,11 +576,11 @@ fun FlagshipPlayerScreen(
                             val cornerDp = if (sp < 0.99f) {
                                 lerp(
                                     FlagshipMiniArtRadius,
-                                    if (edgeToEdge) 0.dp else 14.dp,
+                                    if (edgeToEdge) 0.dp else squaredCornerRadius,
                                     smoothstep((sp / 0.85f).coerceIn(0f, 1f)),
                                 )
                             } else {
-                                lerp(if (edgeToEdge) 0.dp else 14.dp, 12.dp, pageEased)
+                                lerp(if (edgeToEdge) 0.dp else squaredCornerRadius, 12.dp, pageEased)
                             }
                             artClipShape.cornerPx = cornerDp.toPx()
                             coverWindowShape.left = 0f
@@ -776,7 +777,7 @@ fun FlagshipPlayerScreen(
                                             width = with(density) { playerArtW.coerceAtLeast(1f).toDp() },
                                             height = with(density) { playerArtH.coerceAtLeast(1f).toDp() },
                                         )
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(squaredCornerRadius))
                                 },
                             ),
                     )
@@ -1509,7 +1510,7 @@ fun FlagshipSelectorPreviewCard(
                         .padding(top = 26.dp, start = 24.dp, end = 24.dp)
                         .fillMaxWidth()
                         .height((cardHeight * 0.44f).coerceAtLeast(80.dp))
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape((settingsState.coverCornerRadius * 0.55f).coerceIn(0f, 20f).dp))
                         .background(Color.White.copy(alpha = 0.08f))
                     if (!artUrl.isNullOrBlank()) {
                         AsyncImage(
