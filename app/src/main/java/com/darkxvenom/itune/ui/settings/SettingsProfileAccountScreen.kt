@@ -353,7 +353,7 @@ fun SettingsProfileAccountScreen(
                                         .padding(horizontal = 20.dp)
                                         .padding(top = 24.dp, bottom = bottomClearance),
                                 ) {
-                                    // 0. Interactive Apple-Style Compass-Reactive Profile Card (Tap or swipe to flip)
+                                    // 0. Exact ReflectiveCard Brushed-Metal Account Card
                                     AppleAccountPassCard(
                                         displayName = activeDisplayName,
                                         avatarId = resolvedAvatarId,
@@ -367,6 +367,7 @@ fun SettingsProfileAccountScreen(
                                             haptics.play(Haptic.Tap)
                                             onOpenAvatarPopup()
                                         },
+                                        accountId = activeAccount?.id.orEmpty(),
                                     )
                                     // 1. Profile Identity (Name + Avatar Picker)
                                     Column(Modifier.fillMaxWidth()) {
