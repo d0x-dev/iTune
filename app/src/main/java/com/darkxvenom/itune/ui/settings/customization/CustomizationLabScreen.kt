@@ -428,11 +428,16 @@ private fun CustomSectionBody(
                     val key = if (isFlagshipPreview) SettingsStore.KEY_FLAGSHIP_BACKDROP else SettingsStore.KEY_PLAYER_TYPE
                     SettingsStore.setString(context, key, chosen)
                 }
-                val topRow = listOf(SettingsStore.PLAYER_BACKDROP_DYNAMIC, SettingsStore.PLAYER_BACKDROP_STATIC)
+                val topRow = listOf(
+                    SettingsStore.PLAYER_BACKDROP_DYNAMIC,
+                    SettingsStore.PLAYER_BACKDROP_STATIC,
+                    SettingsStore.PLAYER_BACKDROP_RAIN,
+                )
                 MiniSegmented(
                     options = listOf(
                         stringResource(R.string.player_type_dynamic),
                         stringResource(R.string.player_type_static),
+                        stringResource(R.string.cust_opt_rain),
                     ),
                     selectedIndex = topRow.indexOf(activeBackdrop),
                     onSelect = { idx -> setBackdrop(topRow[idx]) },

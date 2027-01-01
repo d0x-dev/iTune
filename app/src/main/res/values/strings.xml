@@ -1725,6 +1725,8 @@
     <string name="player_opt_backdrop_ambient">Ambient</string>
     <string name="player_opt_backdrop_gradient">Gradient</string>
     <string name="player_opt_backdrop_black">Pure Black</string>
+    <string name="player_opt_backdrop_rain">Rainy Window</string>
+    <string name="player_opt_backdrop_rain_sub">Neon night window with sliding lens raindrops</string>
     <string name="player_opt_cover_edge">Edge to Edge</string>
     <string name="player_opt_cover_squared">Squared</string>
     <string name="player_opt_bar_stack">Lyrics &amp; Queue</string>
@@ -1990,6 +1992,7 @@
     <string name="cust_opt_ambient">Ambient</string>
     <string name="cust_opt_gradient">Gradient</string>
     <string name="cust_opt_black">Black</string>
+    <string name="cust_opt_rain">Rain</string>
     <string name="cust_opt_balanced">Balanced</string>
     <string name="cust_opt_high">High</string>
     <string name="cust_opt_right">Right</string>

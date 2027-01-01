@@ -89,7 +89,8 @@ private enum class StudioBackdropOption(
 ) {
     AMBIENT(SettingsStore.FLAGSHIP_BACKDROP_AMBIENT, "Ambient"),
     GRADIENT(SettingsStore.FLAGSHIP_BACKDROP_GRADIENT, "Gradient"),
-    PURE_BLACK(SettingsStore.FLAGSHIP_BACKDROP_BLACK, "Pure Black");
+    PURE_BLACK(SettingsStore.FLAGSHIP_BACKDROP_BLACK, "Pure Black"),
+    RAIN(SettingsStore.PLAYER_BACKDROP_RAIN, "Rain");
 }
 
 /**
@@ -511,6 +512,7 @@ private fun CoverEditor(
                         StudioBackdropOption.AMBIENT -> Color(0xFF1E2942)
                         StudioBackdropOption.GRADIENT -> Color(0xFF28182C)
                         StudioBackdropOption.PURE_BLACK -> Color(0xFF000000)
+                        StudioBackdropOption.RAIN -> Color(0xFF0A0F24)
                     }
                     Box(
                         contentAlignment = Alignment.BottomStart,

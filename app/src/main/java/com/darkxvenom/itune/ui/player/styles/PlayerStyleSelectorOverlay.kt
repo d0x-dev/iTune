@@ -525,6 +525,7 @@ fun FlagshipPreviewCard(
                 when (backdropMode) {
                     SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Color.Black
                     SettingsStore.PLAYER_BACKDROP_STATIC -> Color(0xFF09090B)
+                    SettingsStore.PLAYER_BACKDROP_RAIN -> Color(0xFF0A0F24)
                     else -> Color(0xFF0E0E13)
                 },
             )
@@ -1351,6 +1352,7 @@ private fun PlayerStyleCustomizeSheet(
                                         SettingsStore.FLAGSHIP_BACKDROP_BLACK,
                                         SettingsStore.PLAYER_BACKDROP_DYNAMIC,
                                         SettingsStore.PLAYER_BACKDROP_STATIC,
+                                        SettingsStore.PLAYER_BACKDROP_RAIN,
                                     ),
                                     displayOf = {
                                         when (it) {
@@ -1358,6 +1360,7 @@ private fun PlayerStyleCustomizeSheet(
                                             SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
                                             SettingsStore.PLAYER_BACKDROP_DYNAMIC -> context.getString(R.string.player_type_dynamic)
                                             SettingsStore.PLAYER_BACKDROP_STATIC -> context.getString(R.string.player_type_static)
+                                            SettingsStore.PLAYER_BACKDROP_RAIN -> context.getString(R.string.player_opt_backdrop_rain)
                                             else -> context.getString(R.string.player_opt_backdrop_black)
                                         }
                                     },
@@ -1809,6 +1812,7 @@ private fun PlayerStyleCustomizeSheet(
                                     SettingsStore.PLAYER_BACKDROP_STATIC -> context.getString(R.string.player_type_static)
                                     SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
                                     SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
+                                    SettingsStore.PLAYER_BACKDROP_RAIN -> context.getString(R.string.player_opt_backdrop_rain)
                                     else -> context.getString(R.string.player_opt_backdrop_black)
                                 }
                             },

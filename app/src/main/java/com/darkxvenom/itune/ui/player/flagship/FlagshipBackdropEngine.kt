@@ -167,6 +167,11 @@ internal fun FlagshipSheetBackdrop(
                 modifier = modifier,
             )
         }
+        SettingsStore.PLAYER_BACKDROP_RAIN -> {
+            com.darkxvenom.itune.ui.player.RainyWindowBackground(
+                modifier = modifier.fillMaxSize(),
+            )
+        }
         SettingsStore.PLAYER_BACKDROP_STATIC -> {
             com.darkxvenom.itune.ui.player.PlayerStaticMeshBackground(
                 modifier = modifier.fillMaxSize(),

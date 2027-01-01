@@ -492,12 +492,14 @@ object SettingsStore {
     const val FLAGSHIP_BACKDROP_AMBIENT = "Ambient"
     const val FLAGSHIP_BACKDROP_GRADIENT = "Gradient"
     const val FLAGSHIP_BACKDROP_BLACK = "Pure Black"
+    const val PLAYER_BACKDROP_RAIN = "Rain"
     val ALL_PLAYER_BACKDROPS: List<String> = listOf(
         PLAYER_BACKDROP_DYNAMIC,
         PLAYER_BACKDROP_STATIC,
         FLAGSHIP_BACKDROP_AMBIENT,
         FLAGSHIP_BACKDROP_GRADIENT,
         FLAGSHIP_BACKDROP_BLACK,
+        PLAYER_BACKDROP_RAIN,
     )
     const val KEY_FLAGSHIP_COVER_STYLE = "flagship_cover_style"
     const val FLAGSHIP_COVER_EDGE = "Edge to Edge"
@@ -1129,6 +1131,7 @@ object SettingsStore {
         value.equals(FLAGSHIP_BACKDROP_AMBIENT, ignoreCase = true) -> FLAGSHIP_BACKDROP_AMBIENT
         value.equals(FLAGSHIP_BACKDROP_GRADIENT, ignoreCase = true) -> FLAGSHIP_BACKDROP_GRADIENT
         value.equals(FLAGSHIP_BACKDROP_BLACK, ignoreCase = true) -> FLAGSHIP_BACKDROP_BLACK
+        value.equals(PLAYER_BACKDROP_RAIN, ignoreCase = true) -> PLAYER_BACKDROP_RAIN
         else -> fallback
     }
 

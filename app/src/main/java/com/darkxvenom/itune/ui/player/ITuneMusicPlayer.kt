@@ -859,6 +859,12 @@ fun ITuneMusicPlayer(
         )
 
         when (playerBackdrop) {
+            SettingsStore.PLAYER_BACKDROP_RAIN -> {
+                RainyWindowBackground(
+                    running = sp > 0.02f,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             SettingsStore.PLAYER_BACKDROP_STATIC -> {
                 PlayerStaticMeshBackground(
                     modifier = Modifier

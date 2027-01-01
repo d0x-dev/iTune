@@ -515,7 +515,8 @@ fun FlagshipPlayerScreen(
 
                 // When backdrop isn't already Ambient (e.g. Gradient), crossfade live video-driven colorful ambient blur on Lyrics & Queue
                 if (ambient.isLive && backdropMode != SettingsStore.FLAGSHIP_BACKDROP_AMBIENT &&
-                    backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK && pageEased > 0.002f
+                    backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK &&
+                    backdropMode != SettingsStore.PLAYER_BACKDROP_RAIN && pageEased > 0.002f
                 ) {
                     FlagshipAmbientBackdrop(
                         colors = ambient,

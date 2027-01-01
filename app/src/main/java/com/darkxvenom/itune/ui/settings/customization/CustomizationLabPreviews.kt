@@ -278,6 +278,7 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
                     SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
                     SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
                     SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
+                    SettingsStore.PLAYER_BACKDROP_RAIN -> Brush.verticalGradient(listOf(Color(0xFF0A0F24), Color(0xFF3A1A36), Color(0xFF0F3B3A)))
                     SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
                     else -> Brush.verticalGradient(listOf(Color(0xFF202026), Color(0xFF202026)))
                 },
@@ -293,6 +294,7 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
             val backdropBrush = when (settings.flagshipBackdrop) {
                 SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color(0xFF0A0A0D), Color(0xFF0A0A0D)))
                 SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
+                SettingsStore.PLAYER_BACKDROP_RAIN -> Brush.verticalGradient(listOf(Color(0xFF0A0F24), Color(0xFF3A1A36), Color(0xFF0F3B3A)))
                 SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
                 SettingsStore.PLAYER_BACKDROP_DYNAMIC -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.48f), Color(0xFF16161C)))
                 else -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
@@ -374,6 +376,7 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
                     SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
                     SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
                     SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
+                    SettingsStore.PLAYER_BACKDROP_RAIN -> Brush.verticalGradient(listOf(Color(0xFF0A0F24), Color(0xFF3A1A36), Color(0xFF0F3B3A)))
                     SettingsStore.PLAYER_BACKDROP_STATIC -> PreviewArtStatic
                     else -> Brush.verticalGradient(listOf(VisualFrameFill, VisualFrameFill))
                 },

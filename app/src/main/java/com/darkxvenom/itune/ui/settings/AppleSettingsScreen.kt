@@ -4237,6 +4237,7 @@ private fun buildSettingsSections(
         SettingsStore.FLAGSHIP_BACKDROP_AMBIENT to context.getString(R.string.player_opt_backdrop_ambient),
         SettingsStore.FLAGSHIP_BACKDROP_GRADIENT to context.getString(R.string.player_opt_backdrop_gradient),
         SettingsStore.FLAGSHIP_BACKDROP_BLACK to context.getString(R.string.player_opt_backdrop_black),
+        SettingsStore.PLAYER_BACKDROP_RAIN to context.getString(R.string.player_opt_backdrop_rain),
     )
     val playerStyleLabelMap = mapOf(
         SettingsStore.PLAYER_STYLE_PRIMARY to context.getString(R.string.player_style_primary),
@@ -4924,12 +4925,13 @@ private fun buildSettingsSections(
                         SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
                         SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
                         SettingsStore.FLAGSHIP_BACKDROP_BLACK -> context.getString(R.string.player_opt_backdrop_black)
+                        SettingsStore.PLAYER_BACKDROP_RAIN -> context.getString(R.string.player_opt_backdrop_rain_sub)
                         else -> context.getString(R.string.settings_player_type_dynamic_sub)
                     },
                     iconRes = R.drawable.ic_settings_liquid_glass,
                     keywords = listOf(
                         "player", "type", "dynamic", "static", "background", "mesh", "blur",
-                        "artwork", "welcome", "ambient", "gradient", "black", "flagship", "switch", "style"
+                        "artwork", "welcome", "ambient", "gradient", "black", "rain", "drops", "window", "neon", "flagship", "switch", "style"
                     ),
                     currentValue = activeBackdrop,
                     displayValue = playerTypeLabels[activeBackdrop] ?: activeBackdrop,
@@ -4940,6 +4942,7 @@ private fun buildSettingsSections(
                         SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_ambient), context.getString(R.string.player_opt_backdrop_ambient), value = SettingsStore.FLAGSHIP_BACKDROP_AMBIENT),
                         SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_gradient), context.getString(R.string.player_opt_backdrop_gradient), value = SettingsStore.FLAGSHIP_BACKDROP_GRADIENT),
                         SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_black), context.getString(R.string.player_opt_backdrop_black), value = SettingsStore.FLAGSHIP_BACKDROP_BLACK),
+                        SettingsOptionChoice(context.getString(R.string.player_opt_backdrop_rain), context.getString(R.string.player_opt_backdrop_rain_sub), value = SettingsStore.PLAYER_BACKDROP_RAIN),
                     ),
                     onSelect = { chosen ->
                         onSelectString(SettingsStore.KEY_PLAYER_TYPE, chosen)
