@@ -110,13 +110,16 @@ fun FloatingNavBar(
     useLiquidLens: Boolean = false,
     blurStrengthPx: Float = 25f,
     includeNavigationBarPadding: Boolean = true,
+    styleOverride: String? = null,
     modifier: Modifier = Modifier
 ) {
     val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsState()
     val activeModuleSkin by com.darkxvenom.itune.data.modules.ModuleStoreRepository.activeSkin.collectAsState()
-    val navStyle = settingsState.navBarStyle
+    val navStyle = styleOverride ?: settingsState.navBarStyle
     val activeBar = com.darkxvenom.itune.modules.skin.ActiveSkin.bar
     val useModuleBar = activeBar != null &&
+        styleOverride == null &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GLASS &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MINIMAL
@@ -130,6 +133,19 @@ fun FloatingNavBar(
             onSearchClick = onSearchClick,
             liquidGlassBackdrop = liquidGlassBackdrop,
             blurStrengthPx = blurStrengthPx,
+            includeNavigationBarPadding = includeNavigationBarPadding,
+            modifier = modifier,
+        )
+        return
+    }
+    if (navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GLASS) {
+        GlassSurfaceNavBar(
+            selectedTab = selectedTab,
+            isSearchActive = isSearchActive,
+            showLabels = settingsState.navBarShowLabels,
+            onTabSelected = onTabSelected,
+            onSearchClick = onSearchClick,
+            liquidGlassBackdrop = liquidGlassBackdrop,
             includeNavigationBarPadding = includeNavigationBarPadding,
             modifier = modifier,
         )

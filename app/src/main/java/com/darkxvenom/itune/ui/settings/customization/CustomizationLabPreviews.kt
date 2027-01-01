@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,6 +92,11 @@ import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.library.SongSwipeAction
+import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.layerBackdrop
+import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberLayerBackdrop
+import com.darkxvenom.itune.ui.artist.components.isGlassSupported
+import com.darkxvenom.itune.ui.components.FloatingNavBar
+import com.darkxvenom.itune.ui.components.NavTab
 import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
 import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import com.darkxvenom.itune.ui.settings.audiolab.rememberLabTime
@@ -1072,5 +1078,98 @@ internal fun LiveSwipeActionPreview(action: SongSwipeAction, toRight: Boolean, m
             Spacer(Modifier.width(12.dp))
             Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f)))
         }
+    }
+}
+
+/**
+ * Exact interactive live preview of any navigation bar style (`Floating`, `Glass`, `Compact`,
+ * `Classic`, `Minimal`, `Module`): captures a rich colorful mini-feed behind the real
+ * [FloatingNavBar] composable so glass refraction and elastic tab lenses work identically to Home.
+ */
+@Composable
+fun NavBarLivePreview(
+    styleKey: String,
+    modifier: Modifier = Modifier,
+) {
+    val settings by SettingsStore.state.collectAsState()
+    val backdrop = rememberLayerBackdrop()
+    val glassOn = isGlassSupported() && !settings.disableBlurEffects
+    var previewTab by remember(styleKey) { mutableStateOf<NavTab?>(NavTab.HOME) }
+    var searchActive by remember(styleKey) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(104.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF0E0E12)),
+    ) {
+        // Vibrant mini-artwork background captured for live refraction behind Floating / Glass bars
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF1F1635), Color(0xFF132238), Color(0xFF331523)),
+                    ),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF5F6D), Color(0xFFFFC371)))),
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF4776E6), Color(0xFF8E54E9)))),
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF11998E), Color(0xFF38EF7D)))),
+            )
+        }
+
+        // Subtle dark legibility fade at bottom of mini feed
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                    ),
+                ),
+        )
+
+        FloatingNavBar(
+            selectedTab = previewTab,
+            isSearchActive = searchActive,
+            onTabSelected = { tab ->
+                searchActive = false
+                previewTab = tab
+            },
+            onSearchClick = {
+                searchActive = !searchActive
+                if (searchActive) previewTab = null else if (previewTab == null) previewTab = NavTab.HOME
+            },
+            liquidGlassBackdrop = if (glassOn) backdrop else null,
+            includeNavigationBarPadding = false,
+            styleOverride = styleKey,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (styleKey == SettingsStore.NAV_BAR_STYLE_CLASSIC) 0.dp else 4.dp),
+        )
     }
 }

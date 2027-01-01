@@ -17,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -44,6 +45,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +67,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,8 +76,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +117,7 @@ import com.darkxvenom.itune.ui.theme.AppFont
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -162,6 +169,27 @@ private fun topCardDisplayName(type: String): String = when (type) {
     SettingsStore.TOP_CARD_TYPE_APPLE -> stringResource(R.string.top_card_apple)
     SettingsStore.TOP_CARD_TYPE_DYNAMIC -> stringResource(R.string.top_card_dynamic)
     else -> type
+}
+
+@Composable
+private fun navBarStyleDisplayName(style: String): String = when (style) {
+    SettingsStore.NAV_BAR_STYLE_FLOATING -> stringResource(R.string.nav_style_floating)
+    SettingsStore.NAV_BAR_STYLE_GLASS -> stringResource(R.string.nav_style_glass)
+    SettingsStore.NAV_BAR_STYLE_COMPACT -> stringResource(R.string.nav_style_compact)
+    SettingsStore.NAV_BAR_STYLE_CLASSIC -> stringResource(R.string.nav_style_classic)
+    SettingsStore.NAV_BAR_STYLE_MINIMAL -> stringResource(R.string.nav_style_minimal)
+    SettingsStore.NAV_BAR_STYLE_MODULE -> stringResource(R.string.nav_style_module)
+    else -> style
+}
+
+@Composable
+private fun navBarStyleSubtitle(style: String): String = when (style) {
+    SettingsStore.NAV_BAR_STYLE_GLASS -> stringResource(R.string.nav_style_glass_sub)
+    SettingsStore.NAV_BAR_STYLE_COMPACT -> stringResource(R.string.nav_style_compact_sub)
+    SettingsStore.NAV_BAR_STYLE_CLASSIC -> stringResource(R.string.nav_style_classic_sub)
+    SettingsStore.NAV_BAR_STYLE_MINIMAL -> stringResource(R.string.nav_style_minimal_sub)
+    SettingsStore.NAV_BAR_STYLE_MODULE -> stringResource(R.string.nav_style_module_sub)
+    else -> stringResource(R.string.nav_style_floating_sub)
 }
 
 private val PlayerStyleOptions = listOf(
@@ -781,6 +809,26 @@ private fun CustomSectionBody(
         }
 
         CustomSectionId.HOME_CHROME -> Column(Modifier.fillMaxWidth()) {
+            NavBarStylePagerSection(
+                styles = SettingsStore.ALL_NAV_BAR_STYLES,
+                selected = settings.navBarStyle,
+                onSelect = { SettingsStore.setString(context, SettingsStore.KEY_NAV_BAR_STYLE, it) },
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = CustomisePageMargin)) {
+                LabCard {
+                    LabToggleRow(
+                        title = stringResource(R.string.settings_show_nav_bar_labels),
+                        subtitle = stringResource(R.string.settings_show_nav_bar_labels_sub),
+                        checked = settings.navBarShowLabels,
+                        enabled = settings.navBarStyle != SettingsStore.NAV_BAR_STYLE_MINIMAL,
+                        onCheckedChange = {
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_NAV_BAR_SHOW_LABELS, it)
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
             StylePagerVisualSection(
                 category = stringResource(R.string.cust_home_top_card_cat),
                 styles = TopCardOptions,
@@ -1089,6 +1137,116 @@ private fun ActionPillTile(
         Spacer(Modifier.width(8.dp))
         Text(trailing, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = LabColors.Secondary)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = LabColors.Secondary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun NavBarStylePagerSection(
+    styles: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    val pagerState = rememberPagerState(initialPage = styles.indexOf(selected).coerceAtLeast(0)) { styles.size }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(start = CustomisePageMargin, end = CustomisePageMargin + 10.dp),
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val styleKey = styles[page]
+            val highlighted = styleKey == selected
+            val ring by animateColorAsState(
+                targetValue = if (highlighted) Color.White.copy(alpha = 0.9f) else Color.Transparent,
+                animationSpec = tween(220),
+                label = "navStyleRing",
+            )
+            val interaction = remember { MutableInteractionSource() }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressBounce(interaction, pressedScale = 0.98f)
+                    .clip(VisualCardShape)
+                    .background(LabColors.Card)
+                    .border(
+                        width = if (highlighted) 2.dp else 0.6.dp,
+                        color = if (highlighted) ring else Color.White.copy(alpha = 0.08f),
+                        shape = VisualCardShape,
+                    )
+                    .clickable(interactionSource = interaction, indication = null) {
+                        if (!highlighted) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(styleKey)
+                        }
+                        if (pagerState.currentPage != page) {
+                            scope.launch { pagerState.animateScrollToPage(page) }
+                        }
+                    }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.cust_nav_bar_cat),
+                            fontFamily = fontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            color = Color.White.copy(alpha = 0.68f),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = navBarStyleDisplayName(styleKey),
+                            fontFamily = fontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            letterSpacing = (-0.03).em,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = navBarStyleSubtitle(styleKey),
+                            fontFamily = fontFamily,
+                            fontSize = 11.5.sp,
+                            color = LabColors.Secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (highlighted) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.9f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+                NavBarLivePreview(styleKey = styleKey)
+            }
+        }
+        Text(
+            text = stringResource(R.string.cust_nav_bar_caption),
+            fontFamily = fontFamily,
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.padding(start = CustomisePageMargin, top = 8.dp),
+        )
     }
 }
 

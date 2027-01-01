@@ -217,6 +217,7 @@ import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
 import com.darkxvenom.itune.ui.settings.customization.CustomizationLabScreen
 import com.darkxvenom.itune.ui.spotify.SpotifyIntegrationScreen
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
+import com.darkxvenom.itune.ui.settings.customization.NavBarLivePreview
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import com.darkxvenom.itune.ui.theme.AppFont
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
@@ -424,6 +425,7 @@ fun AppleSettingsScreen(
     var showAutoSleepTimerDialog by remember { mutableStateOf(false) }
     var showProxySettingsDialog by remember { mutableStateOf(false) }
     var showCornerLengthDialog by remember { mutableStateOf(false) }
+    var showNavBarStyleDialog by remember { mutableStateOf(false) }
     var showDownloadedSongsPathDialog by remember { mutableStateOf(false) }
     var showAodSettings by rememberSaveable { mutableStateOf(false) }
     var showWidgetSettings by rememberSaveable { mutableStateOf(false) }
@@ -663,6 +665,7 @@ fun AppleSettingsScreen(
             onOpenWidgetSettings = { showWidgetSettings = true },
             onOpenSpotifyIntegration = { showSpotifyIntegration = true },
             onOpenCornerLength = { showCornerLengthDialog = true },
+            onOpenNavBarStyle = { showNavBarStyleDialog = true },
             onOpenDownloadedSongsPath = { showDownloadedSongsPathDialog = true },
         )
     }
@@ -1465,6 +1468,17 @@ fun AppleSettingsScreen(
                 showCornerLengthDialog = false
             },
             onDismiss = { showCornerLengthDialog = false },
+        )
+    }
+
+    if (showNavBarStyleDialog) {
+        NavBarStylePickerDialog(
+            selectedStyle = state.navBarStyle,
+            haptics = haptics,
+            onSelect = { style ->
+                SettingsStore.setString(context, SettingsStore.KEY_NAV_BAR_STYLE, style)
+            },
+            onDismiss = { showNavBarStyleDialog = false },
         )
     }
 
@@ -3454,6 +3468,128 @@ private fun CoverCornerRadiusDialog(
 }
 
 @Composable
+private fun NavBarStylePickerDialog(
+    selectedStyle: String,
+    haptics: Haptics,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val styleMeta = listOf(
+        Triple(SettingsStore.NAV_BAR_STYLE_FLOATING, R.string.nav_style_floating, R.string.nav_style_floating_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_GLASS, R.string.nav_style_glass, R.string.nav_style_glass_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_COMPACT, R.string.nav_style_compact, R.string.nav_style_compact_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_CLASSIC, R.string.nav_style_classic, R.string.nav_style_classic_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_MINIMAL, R.string.nav_style_minimal, R.string.nav_style_minimal_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_MODULE, R.string.nav_style_module, R.string.nav_style_module_sub),
+    )
+
+    SettingsModalFrame(onDismiss = onDismiss) {
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.nav_picker_title),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 18.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.nav_picker_subtitle),
+            color = AppleTextSecondary,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            styleMeta.forEach { (key, titleRes, subRes) ->
+                val isSelected = selectedStyle == key
+                val cardShape = RoundedCornerShape(18.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(if (isSelected) AppleMusicRed.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            width = if (isSelected) 1.5.dp else 0.75.dp,
+                            color = if (isSelected) AppleMusicRed else Color.White.copy(alpha = 0.12f),
+                            shape = cardShape,
+                        )
+                        .clickable {
+                            haptics.play(Haptic.Select)
+                            onSelect(key)
+                        }
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(titleRes),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(subRes),
+                                color = AppleTextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(AppleMusicRed),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                    NavBarLivePreview(styleKey = key)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.done),
+                color = AppleMusicRed,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DownloadedSongsPathDialog(
     currentPath: String,
     onChooseFolder: () -> Unit,
@@ -4051,6 +4187,7 @@ private fun buildSettingsSections(
     onOpenWidgetSettings: () -> Unit,
     onOpenSpotifyIntegration: () -> Unit,
     onOpenCornerLength: () -> Unit,
+    onOpenNavBarStyle: () -> Unit,
     onOpenDownloadedSongsPath: () -> Unit,
 ): List<SettingsSection> {
     val effectsDisabled = audioEngine.bypassAllEffects || (audioEngine.bitPerfectEnabled && bitPerfectActive)
@@ -4059,6 +4196,7 @@ private fun buildSettingsSections(
     val lockedBlurSub = context.getString(R.string.settings_locked_disable_blur)
     val navStyleLabels = mapOf(
         SettingsStore.NAV_BAR_STYLE_FLOATING to context.getString(R.string.nav_style_floating),
+        SettingsStore.NAV_BAR_STYLE_GLASS to context.getString(R.string.nav_style_glass),
         SettingsStore.NAV_BAR_STYLE_COMPACT to context.getString(R.string.nav_style_compact),
         SettingsStore.NAV_BAR_STYLE_CLASSIC to context.getString(R.string.nav_style_classic),
         SettingsStore.NAV_BAR_STYLE_MINIMAL to context.getString(R.string.nav_style_minimal),
@@ -4670,11 +4808,12 @@ private fun buildSettingsSections(
                 checked = state.canvasInAllPlayers,
                 onToggle = { onToggleBool(SettingsStore.KEY_CANVAS_IN_ALL_PLAYERS, it) },
             ),
-            SettingsEntry.SegmentedToggle(
+            SettingsEntry.Action(
                 id = "nav_bar_style",
                 title = context.getString(R.string.settings_home_nav_bar_style),
                 subtitle = context.getString(
                     when (state.navBarStyle) {
+                        SettingsStore.NAV_BAR_STYLE_GLASS -> R.string.nav_style_glass_sub
                         SettingsStore.NAV_BAR_STYLE_COMPACT -> R.string.nav_style_compact_sub
                         SettingsStore.NAV_BAR_STYLE_CLASSIC -> R.string.nav_style_classic_sub
                         SettingsStore.NAV_BAR_STYLE_MINIMAL -> R.string.nav_style_minimal_sub
@@ -4683,17 +4822,9 @@ private fun buildSettingsSections(
                     },
                 ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
-                keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "module", "tabs"),
-                options = listOf(
-                    SettingsStore.NAV_BAR_STYLE_FLOATING,
-                    SettingsStore.NAV_BAR_STYLE_COMPACT,
-                    SettingsStore.NAV_BAR_STYLE_CLASSIC,
-                    SettingsStore.NAV_BAR_STYLE_MINIMAL,
-                    SettingsStore.NAV_BAR_STYLE_MODULE,
-                ),
-                optionLabels = navStyleLabels,
-                selectedOption = state.navBarStyle,
-                onSelect = { onSelectString(SettingsStore.KEY_NAV_BAR_STYLE, it) },
+                keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "glass", "module", "tabs", "preview"),
+                trailingValue = navStyleLabels[state.navBarStyle] ?: state.navBarStyle,
+                onAction = onOpenNavBarStyle,
             ),
             SettingsEntry.Toggle(
                 id = "nav_bar_show_labels",
