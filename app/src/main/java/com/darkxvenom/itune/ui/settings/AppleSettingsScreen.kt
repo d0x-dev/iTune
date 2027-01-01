@@ -2673,6 +2673,15 @@ fun AppleGlassSwitch(
 ) {
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val effectiveStyle = SettingsStore.normalizeSwitchStyle(styleOverride ?: settingsState.switchStyle)
+    if (effectiveStyle == SettingsStore.SWITCH_STYLE_LED_STRIP) {
+        LedStripSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            compact = compact,
+        )
+        return
+    }
     if (effectiveStyle == SettingsStore.SWITCH_STYLE_ELASTIC_IOS) {
         ElasticIosSwitch(
             checked = checked,
@@ -5099,7 +5108,7 @@ private fun buildSettingsSections(
                 title = context.getString(R.string.settings_switch_style),
                 subtitle = SettingsStore.switchStyleSummary(context, state.switchStyle),
                 iconRes = R.drawable.ic_settings_liquid_glass,
-                keywords = listOf("switch", "toggle", "on", "off", "apple", "green", "blue", "elastic", "ios", "stretch", "dynamic", "pill", "ring", "async", "loading", "check", "lime", "cyan", "style"),
+                keywords = listOf("switch", "toggle", "on", "off", "apple", "green", "blue", "elastic", "ios", "stretch", "led", "strip", "glow", "cyan", "dynamic", "pill", "ring", "async", "loading", "check", "lime", "style"),
                 currentValue = state.switchStyle,
                 displayValue = SettingsStore.switchStyleLabel(context, state.switchStyle),
                 description = context.getString(R.string.settings_switch_style_desc),
@@ -5123,6 +5132,11 @@ private fun buildSettingsSections(
                         SettingsStore.switchStyleLabel(context, SettingsStore.SWITCH_STYLE_ELASTIC_IOS),
                         SettingsStore.switchStyleSummary(context, SettingsStore.SWITCH_STYLE_ELASTIC_IOS),
                         value = SettingsStore.SWITCH_STYLE_ELASTIC_IOS,
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.switchStyleLabel(context, SettingsStore.SWITCH_STYLE_LED_STRIP),
+                        SettingsStore.switchStyleSummary(context, SettingsStore.SWITCH_STYLE_LED_STRIP),
+                        value = SettingsStore.SWITCH_STYLE_LED_STRIP,
                     ),
                 ),
                 onSelect = { chosen -> onSelectString(SettingsStore.KEY_SWITCH_STYLE, chosen) },

@@ -1439,10 +1439,12 @@
     <string name="switch_style_apple_label">Apple Styled</string>
     <string name="switch_style_async_ring_label">Async Ring</string>
     <string name="switch_style_elastic_ios_label">Elastic iOS</string>
+    <string name="switch_style_led_strip_label">LED Strip</string>
     <string name="switch_style_dynamic_summary">Sliding capsule thumb with crisp On / Off text</string>
     <string name="switch_style_apple_summary">Classic Apple-styled green toggle switch</string>
     <string name="switch_style_async_ring_summary">Dark pill with spinning lime-cyan ring &amp; check mark</string>
     <string name="switch_style_elastic_ios_summary">Blue pill toggle whose knob stretches on press</string>
+    <string name="switch_style_led_strip_summary">Dark track with 5 staggered glowing cyan LEDs</string>
     <string name="lyrics_anim_apple_label">Word Glow</string>
     <string name="lyrics_anim_wave_label">Fluid Wave</string>
     <string name="lyrics_anim_rise_label">Crisp Rise</string>

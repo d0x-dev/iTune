@@ -221,6 +221,7 @@ private val SwitchStyleOptions = listOf(
     SettingsStore.SWITCH_STYLE_DYNAMIC,
     SettingsStore.SWITCH_STYLE_ASYNC_RING,
     SettingsStore.SWITCH_STYLE_ELASTIC_IOS,
+    SettingsStore.SWITCH_STYLE_LED_STRIP,
 )
 
 private val LyricsStyleOptions = listOf(
