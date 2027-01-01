@@ -334,6 +334,7 @@ object SettingsStore {
     const val KEY_NAV_BAR_SHOW_LABELS = "nav_bar_show_labels"
     const val NAV_BAR_STYLE_FLOATING = "Floating"
     const val NAV_BAR_STYLE_GLASS = "Glass"
+    const val NAV_BAR_STYLE_GOOEY = "Gooey"
     const val NAV_BAR_STYLE_COMPACT = "Compact"
     const val NAV_BAR_STYLE_CLASSIC = "Classic"
     const val NAV_BAR_STYLE_MINIMAL = "Minimal"
@@ -341,6 +342,7 @@ object SettingsStore {
     val ALL_NAV_BAR_STYLES: List<String> = listOf(
         NAV_BAR_STYLE_FLOATING,
         NAV_BAR_STYLE_GLASS,
+        NAV_BAR_STYLE_GOOEY,
         NAV_BAR_STYLE_COMPACT,
         NAV_BAR_STYLE_CLASSIC,
         NAV_BAR_STYLE_MINIMAL,
@@ -1052,6 +1054,7 @@ object SettingsStore {
 
     fun normalizeNavBarStyle(value: String): String = when {
         value.equals(NAV_BAR_STYLE_GLASS, ignoreCase = true) -> NAV_BAR_STYLE_GLASS
+        value.equals(NAV_BAR_STYLE_GOOEY, ignoreCase = true) -> NAV_BAR_STYLE_GOOEY
         value.equals(NAV_BAR_STYLE_COMPACT, ignoreCase = true) -> NAV_BAR_STYLE_COMPACT
         value.equals(NAV_BAR_STYLE_CLASSIC, ignoreCase = true) -> NAV_BAR_STYLE_CLASSIC
         value.equals(NAV_BAR_STYLE_MINIMAL, ignoreCase = true) -> NAV_BAR_STYLE_MINIMAL

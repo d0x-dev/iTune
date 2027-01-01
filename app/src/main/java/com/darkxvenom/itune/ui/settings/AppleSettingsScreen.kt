@@ -3477,6 +3477,7 @@ private fun NavBarStylePickerDialog(
     val styleMeta = listOf(
         Triple(SettingsStore.NAV_BAR_STYLE_FLOATING, R.string.nav_style_floating, R.string.nav_style_floating_sub),
         Triple(SettingsStore.NAV_BAR_STYLE_GLASS, R.string.nav_style_glass, R.string.nav_style_glass_sub),
+        Triple(SettingsStore.NAV_BAR_STYLE_GOOEY, R.string.nav_style_gooey, R.string.nav_style_gooey_sub),
         Triple(SettingsStore.NAV_BAR_STYLE_COMPACT, R.string.nav_style_compact, R.string.nav_style_compact_sub),
         Triple(SettingsStore.NAV_BAR_STYLE_CLASSIC, R.string.nav_style_classic, R.string.nav_style_classic_sub),
         Triple(SettingsStore.NAV_BAR_STYLE_MINIMAL, R.string.nav_style_minimal, R.string.nav_style_minimal_sub),
@@ -4197,6 +4198,7 @@ private fun buildSettingsSections(
     val navStyleLabels = mapOf(
         SettingsStore.NAV_BAR_STYLE_FLOATING to context.getString(R.string.nav_style_floating),
         SettingsStore.NAV_BAR_STYLE_GLASS to context.getString(R.string.nav_style_glass),
+        SettingsStore.NAV_BAR_STYLE_GOOEY to context.getString(R.string.nav_style_gooey),
         SettingsStore.NAV_BAR_STYLE_COMPACT to context.getString(R.string.nav_style_compact),
         SettingsStore.NAV_BAR_STYLE_CLASSIC to context.getString(R.string.nav_style_classic),
         SettingsStore.NAV_BAR_STYLE_MINIMAL to context.getString(R.string.nav_style_minimal),
@@ -4814,6 +4816,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(
                     when (state.navBarStyle) {
                         SettingsStore.NAV_BAR_STYLE_GLASS -> R.string.nav_style_glass_sub
+                        SettingsStore.NAV_BAR_STYLE_GOOEY -> R.string.nav_style_gooey_sub
                         SettingsStore.NAV_BAR_STYLE_COMPACT -> R.string.nav_style_compact_sub
                         SettingsStore.NAV_BAR_STYLE_CLASSIC -> R.string.nav_style_classic_sub
                         SettingsStore.NAV_BAR_STYLE_MINIMAL -> R.string.nav_style_minimal_sub
@@ -4822,7 +4825,7 @@ private fun buildSettingsSections(
                     },
                 ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
-                keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "glass", "module", "tabs", "preview"),
+                keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "glass", "mercury", "gooey", "droplet", "liquid", "blob", "module", "tabs", "preview"),
                 trailingValue = navStyleLabels[state.navBarStyle] ?: state.navBarStyle,
                 onAction = onOpenNavBarStyle,
             ),

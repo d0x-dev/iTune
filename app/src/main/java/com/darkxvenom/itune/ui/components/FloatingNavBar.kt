@@ -120,6 +120,7 @@ fun FloatingNavBar(
     val useModuleBar = activeBar != null &&
         styleOverride == null &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GLASS &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GOOEY &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT &&
         navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MINIMAL
@@ -140,6 +141,19 @@ fun FloatingNavBar(
     }
     if (navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GLASS) {
         GlassSurfaceNavBar(
+            selectedTab = selectedTab,
+            isSearchActive = isSearchActive,
+            showLabels = settingsState.navBarShowLabels,
+            onTabSelected = onTabSelected,
+            onSearchClick = onSearchClick,
+            liquidGlassBackdrop = liquidGlassBackdrop,
+            includeNavigationBarPadding = includeNavigationBarPadding,
+            modifier = modifier,
+        )
+        return
+    }
+    if (navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_GOOEY) {
+        GooeyNavBar(
             selectedTab = selectedTab,
             isSearchActive = isSearchActive,
             showLabels = settingsState.navBarShowLabels,
