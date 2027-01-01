@@ -876,8 +876,9 @@ internal fun SwitchStyleLivePreview(styleKey: String) {
     var topChecked by remember(styleKey) { mutableStateOf(true) }
     LaunchedEffect(onScreen.value, styleKey) {
         if (!onScreen.value) return@LaunchedEffect
+        val waitMs = if (styleKey == SettingsStore.SWITCH_STYLE_ASYNC_RING) 2400L else 1350L
         while (true) {
-            delay(1350L)
+            delay(waitMs)
             topChecked = !topChecked
         }
     }

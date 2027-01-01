@@ -219,6 +219,7 @@ private val TopCardOptions = listOf(
 private val SwitchStyleOptions = listOf(
     SettingsStore.SWITCH_STYLE_APPLE,
     SettingsStore.SWITCH_STYLE_DYNAMIC,
+    SettingsStore.SWITCH_STYLE_ASYNC_RING,
 )
 
 private val LyricsStyleOptions = listOf(

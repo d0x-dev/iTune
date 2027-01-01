@@ -1437,8 +1437,10 @@
     <string name="library_transfer_import_subtitle">Import playlists from Spotify or backup files</string>
     <string name="switch_style_dynamic_label">Dynamic On/Off</string>
     <string name="switch_style_apple_label">Apple Styled</string>
+    <string name="switch_style_async_ring_label">Async Ring</string>
     <string name="switch_style_dynamic_summary">Sliding capsule thumb with crisp On / Off text</string>
     <string name="switch_style_apple_summary">Classic Apple-styled green toggle switch</string>
+    <string name="switch_style_async_ring_summary">Dark pill with spinning lime-cyan ring &amp; check mark</string>
     <string name="lyrics_anim_apple_label">Word Glow</string>
     <string name="lyrics_anim_wave_label">Fluid Wave</string>
     <string name="lyrics_anim_rise_label">Crisp Rise</string>
